@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'rewards_firestore_service.dart';
+
 class PointsEvent {
   final String id;
   final String title;
@@ -153,6 +155,44 @@ class PointsService {
       PointsEvent(
         id: 'guide:$guideId:${DateTime.now().millisecondsSinceEpoch}',
         title: title ?? 'Hoàn thành hướng dẫn',
+        points: points,
+        at: DateTime.now(),
+      ),
+    );
+
+    // Best-effort Firestore sync (keep current local flow stable even if network fails).
+    try {
+      await RewardsFirestoreService.instance.syncGuideAwardToFirestore(
+        points: points,
+        title: title ?? 'Hoàn thành hướng dẫn',
+        guideId: guideId,
+      );
+    } catch (_) {
+      // ignore sync failures to avoid blocking core flow
+    }
+    return (points, nextTotal);
+  }
+
+  /// Add points from an external flow (e.g. mission claim from Firestore)
+  /// and persist to local history so Home/Profile stay in sync.
+  Future<(int awarded, int total)> addExternalReward({
+    required String id,
+    required String title,
+    required int points,
+  }) async {
+    final prefs = await SharedPreferences.getInstance();
+    final currentTotal = prefs.getInt(_kTotalPoints) ?? 0;
+    if (points <= 0) {
+      return (0, currentTotal);
+    }
+
+    final nextTotal = currentTotal + points;
+    await prefs.setInt(_kTotalPoints, nextTotal);
+    await _updateStreakOnAward(DateTime.now());
+    await _appendHistory(
+      PointsEvent(
+        id: id,
+        title: title,
         points: points,
         at: DateTime.now(),
       ),

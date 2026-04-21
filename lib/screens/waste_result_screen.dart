@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -6,6 +7,7 @@ import '../data/waste_knowledge.dart';
 import '../data/waste_guides.dart';
 import '../ml/garbage_classifier.dart';
 import '../services/points_service.dart';
+import '../services/rewards_firestore_service.dart';
 
 import '../widgets/guide_steps_modal.dart';
 import 'map_screen.dart';
@@ -54,6 +56,7 @@ class _WasteResultScreenState extends State<WasteResultScreen> {
   late String _finalKey;
   late String _finalLabel;
   bool _userCorrected = false;
+  bool _wrongLabelTracked = false;
 
   @override
   void initState() {
@@ -79,6 +82,11 @@ class _WasteResultScreenState extends State<WasteResultScreen> {
               points: earned,
               title: 'Hoàn thành: ${guide.title}',
             );
+
+            unawaited(RewardsFirestoreService.instance.onKnowledgeArticleCompleted());
+            if (_finalKey == 'hazardous') {
+              unawaited(RewardsFirestoreService.instance.onHazardousDisposed());
+            }
 
             if (!mounted) return;
             ScaffoldMessenger.of(context).showSnackBar(
@@ -128,6 +136,12 @@ class _WasteResultScreenState extends State<WasteResultScreen> {
       default:
         return 'recyclable';
     }
+  }
+
+  void _trackWrongLabelFeedback() {
+    if (_wrongLabelTracked) return;
+    _wrongLabelTracked = true;
+    unawaited(RewardsFirestoreService.instance.onWrongLabelFeedbackSubmitted());
   }
 
   @override
@@ -248,6 +262,7 @@ class _WasteResultScreenState extends State<WasteResultScreen> {
                               _finalLabel = label;
                               _userCorrected = true;
                             });
+                            _trackWrongLabelFeedback();
                           },
                           style: OutlinedButton.styleFrom(
                             foregroundColor: isDark ? Colors.white : Colors.black,

@@ -1,4 +1,7 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'google_account_service.dart';
 
 class UserProfile {
   final String displayName;
@@ -72,6 +75,22 @@ class UserProfileService {
       await sp.setString(_kPhotoUrl, photoUrl);
     }
     await sp.setBool(_kGoogleLinked, true);
+
+    // Best-effort Firestore sync for user profile.
+    try {
+      final googleUser = GoogleAccountService.instance.currentUser.value;
+      if (googleUser != null) {
+        await FirebaseFirestore.instance.collection('users').doc(googleUser.id).set({
+          'displayName': displayName,
+          'email': email,
+          'photoUrl': photoUrl,
+          'updatedAt': FieldValue.serverTimestamp(),
+          'createdAt': FieldValue.serverTimestamp(),
+        }, SetOptions(merge: true));
+      }
+    } catch (_) {
+      // ignore to keep local profile flow stable
+    }
   }
 
   Future<void> clearGoogleLink() async {

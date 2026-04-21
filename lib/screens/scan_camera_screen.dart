@@ -13,6 +13,7 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../ml/garbage_classifier.dart';
+import '../services/rewards_firestore_service.dart';
 import 'crop_screen.dart';
 import 'waste_result_screen.dart';
 
@@ -246,6 +247,11 @@ class _ScanCameraScreenState extends State<ScanCameraScreen> {
     try {
       final pred = await GarbageClassifier.instance.predictFromImageBytes(bytes);
       final top2 = GarbageClassifier.instance.topK(pred.probs, k: 2);
+
+      // Best-effort mission event tracking.
+      try {
+        await RewardsFirestoreService.instance.onWasteScanned();
+      } catch (_) {}
 
       if (!mounted) return;
       Navigator.push(
