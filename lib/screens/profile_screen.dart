@@ -1,0 +1,332 @@
+import 'package:flutter/material.dart';
+
+import '../services/points_service.dart';
+import '../services/google_account_service.dart';
+import '../services/user_profile_service.dart';
+
+class ProfileScreen extends StatefulWidget {
+  const ProfileScreen({super.key});
+
+  @override
+  State<ProfileScreen> createState() => _ProfileScreenState();
+}
+
+class _ProfileScreenState extends State<ProfileScreen> {
+  int _points = 0;
+  int _streak = 0;
+  List<PointsEvent> _history = const [];
+  bool _loading = true;
+  UserProfile _profile = const UserProfile(displayName: 'Xuân Phúc', handle: 'ecosort_mobileapp');
+
+  Future<void> _load() async {
+    setState(() => _loading = true);
+    final profile = await UserProfileService.instance.getProfile();
+    final total = await PointsService.instance.getTotal();
+    final streak = await PointsService.instance.getStreak();
+    final hist = await PointsService.instance.getHistory(limit: 20);
+    if (!mounted) return;
+    setState(() {
+      _profile = profile;
+      _points = total;
+      _streak = streak;
+      _history = hist;
+      _loading = false;
+    });
+  }
+
+  Future<void> _linkGoogle() async {
+    try {
+      final user = await GoogleAccountService.instance.signIn();
+      if (user == null) return;
+      await UserProfileService.instance.setFromGoogle(
+        displayName: user.displayName ?? 'Người dùng',
+        email: user.email,
+        photoUrl: user.photoUrl,
+      );
+      if (!mounted) return;
+      await _load();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Đã liên kết Google thành công.')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Không thể liên kết Google: $e')),
+      );
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    const green = Color(0xFF19E35A);
+    const cardBg = Color(0xFFEAF3ED);
+
+    return Scaffold(
+      body: SafeArea(
+        child: RefreshIndicator(
+          onRefresh: _load,
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(18, 14, 18, 24),
+            children: [
+              // Top bar (match Home feel)
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Xin chào, ${_profile.displayName}!',
+                      style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w800),
+                    ),
+                  ),
+                  // Settings/Debug screen removed to keep the app clean for release.
+                ],
+              ),
+              const SizedBox(height: 6),
+              const Text('Thông tin cá nhân', style: TextStyle(fontSize: 18, color: Color(0xFF19E35A), fontWeight: FontWeight.w700)),
+              const SizedBox(height: 18),
+
+              // Profile header card (same language as Home header)
+              Container(
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+                decoration: BoxDecoration(
+                  color: cardBg,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 56,
+                      height: 56,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(color: green, width: 3),
+                        image: DecorationImage(
+                          image: (_profile.photoUrl != null && _profile.photoUrl!.isNotEmpty)
+                              ? NetworkImage(_profile.photoUrl!)
+                              : const AssetImage('assets/images/avatar.webp') as ImageProvider,
+                          fit: BoxFit.cover,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            _profile.displayName,
+                            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            _profile.handle,
+                            style: const TextStyle(color: Colors.black54, fontWeight: FontWeight.w600),
+                          ),
+                          if (_profile.email != null && _profile.email!.isNotEmpty) ...[
+                            const SizedBox(height: 2),
+                            Text(
+                              _profile.email!,
+                              style: const TextStyle(color: Colors.black54, fontWeight: FontWeight.w600),
+                            ),
+                          ],
+                          const SizedBox(height: 10),
+                          Text(
+                            _loading ? 'Đang tải điểm xanh…' : 'Điểm xanh: $_points',
+                            style: const TextStyle(fontWeight: FontWeight.w800),
+                          ),
+                          const SizedBox(height: 10),
+                          SizedBox(
+                            height: 36,
+                            child: OutlinedButton.icon(
+                              onPressed: _linkGoogle,
+                              icon: const Icon(Icons.link, size: 18),
+                              label: Text(_profile.isGoogleLinked ? 'Đã liên kết Google' : 'Liên kết Google'),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
+              const SizedBox(height: 14),
+
+              // Stats (same style as Home cards)
+              Row(
+                children: [
+                  Expanded(
+                    child: _HomeStyleStatCard(
+                      bg: cardBg,
+                      icon: Icons.local_fire_department_outlined,
+                      title: 'Chuỗi ngày',
+                      value: _loading ? '…' : '${_streak} ngày',
+                    ),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: _HomeStyleStatCard(
+                      bg: cardBg,
+                      icon: Icons.eco_outlined,
+                      title: 'Điểm xanh',
+                      value: _loading ? '…' : '$_points điểm',
+                    ),
+                  ),
+                ],
+              ),
+
+              const SizedBox(height: 18),
+              const Text('Lịch sử điểm', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900)),
+              const SizedBox(height: 10),
+
+              if (_loading)
+                const Center(child: Padding(padding: EdgeInsets.all(18), child: CircularProgressIndicator()))
+              else if (_history.isEmpty)
+                Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(color: cardBg, borderRadius: BorderRadius.circular(18)),
+                  child: const Text(
+                    'Chưa có lịch sử.\nHãy bấm “Xử lý” ở màn kết quả để hoàn thành các bước và nhận điểm.',
+                    style: TextStyle(height: 1.35, color: Colors.black87),
+                  ),
+                )
+              else
+                Container(
+                  decoration: BoxDecoration(color: cardBg, borderRadius: BorderRadius.circular(18)),
+                  child: Column(
+                    children: [
+                      for (int i = 0; i < _history.length; i++) ...[
+                        _HistoryRowLight(e: _history[i]),
+                        if (i != _history.length - 1)
+                          Divider(height: 1, color: Colors.black.withOpacity(0.08)),
+                      ]
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _HomeStyleStatCard extends StatelessWidget {
+  final Color bg;
+  final IconData icon;
+  final String title;
+  final String value;
+  const _HomeStyleStatCard({required this.bg, required this.icon, required this.title, required this.value});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(18),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              Icon(icon, size: 18, color: Colors.black87),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontWeight: FontWeight.w800),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text(value, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900)),
+        ],
+      ),
+    );
+  }
+}
+
+class _HistoryRowLight extends StatelessWidget {
+  final PointsEvent e;
+  const _HistoryRowLight({required this.e});
+
+  @override
+  Widget build(BuildContext context) {
+    final dt = e.at.toLocal();
+    final when = '${dt.day.toString().padLeft(2, '0')}/${dt.month.toString().padLeft(2, '0')} ${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
+    // PointsEvent uses `title` and `points`.
+    final sign = e.points >= 0 ? '+' : '';
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(e.title, style: const TextStyle(fontWeight: FontWeight.w900)),
+                const SizedBox(height: 2),
+                Text(when, style: const TextStyle(color: Colors.black54, fontWeight: FontWeight.w600)),
+              ],
+            ),
+          ),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(999),
+              color: const Color(0xFF19E35A).withValues(alpha: 0.18),
+            ),
+            child: Text('$sign${e.points}', style: const TextStyle(fontWeight: FontWeight.w900)),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _HistoryRow extends StatelessWidget {
+  final PointsEvent e;
+  const _HistoryRow({required this.e});
+
+  String _format(DateTime d) {
+    final hh = d.hour.toString().padLeft(2, '0');
+    final mm = d.minute.toString().padLeft(2, '0');
+    final dd = d.day.toString().padLeft(2, '0');
+    final mo = d.month.toString().padLeft(2, '0');
+    return '$hh:$mm • $dd/$mo';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    const green = Color(0xFF19E35A);
+    return ListTile(
+      dense: true,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+      leading: Container(
+        width: 38,
+        height: 38,
+        decoration: BoxDecoration(color: green.withOpacity(0.16), shape: BoxShape.circle),
+        child: const Icon(Icons.add, color: green),
+      ),
+      title: Text(e.title, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
+      subtitle: Text(_format(e.at), style: const TextStyle(color: Colors.white54)),
+      trailing: Text(
+        '+${e.points}',
+        style: const TextStyle(color: green, fontWeight: FontWeight.w900, fontSize: 16),
+      ),
+    );
+  }
+}

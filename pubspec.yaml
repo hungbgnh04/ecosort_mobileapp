@@ -1,0 +1,63 @@
+name: ECOSort
+description: "A new Flutter project."
+publish_to: 'none'
+
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.10.8
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+  cupertino_icons: ^1.0.8
+
+  # Camera & image pipeline
+  camera: ^0.11.0+2
+  image_picker: ^1.1.2
+  permission_handler: ^11.3.1
+  image: ^4.2.0
+  image_cropper: ^11.0.0
+  crop_your_image: ^1.1.0
+  path_provider: ^2.1.4
+
+  # Local state
+  shared_preferences: ^2.2.3
+
+  # Network (AI classify service, etc.)
+  http: ^1.2.2
+
+  # Inference (YOLO classify ONNX)
+  flutter_onnxruntime: ^1.6.3
+
+  # Maps
+  google_maps_flutter: ^2.6.0
+  geolocator: ^10.0.0
+  url_launcher: 6.3.2
+
+  # Google account link (profile/email/avatar)
+  google_sign_in: ^6.2.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+  flutter_launcher_icons: ^0.13.1
+
+flutter_launcher_icons:
+  android: true
+  ios: true
+
+  image_path: assets/images/app_icon_1024.png
+
+  adaptive_icon_background: "#ffffff"   # hoặc trắng
+  adaptive_icon_foreground: assets/images/app_icon_foreground.png
+
+flutter:
+  uses-material-design: true
+
+  assets:
+    - assets/models/best.onnx
+    - assets/models/last.onnx
+    - assets/images/

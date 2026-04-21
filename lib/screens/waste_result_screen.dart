@@ -1,0 +1,1145 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
+// Map tạm thời ẩn theo yêu cầu nên không dùng MapsConfig ở màn kết quả.
+import '../data/waste_knowledge.dart';
+import '../data/waste_guides.dart';
+import '../ml/garbage_classifier.dart';
+// import '../services/dropoff_service.dart'; // map tạm ẩn
+import '../services/points_service.dart';
+
+import '../widgets/guide_steps_modal.dart';
+
+// import 'map_screen.dart'; // tạm ẩn
+
+/// Kết quả phân loại + hướng dẫn xử lý.
+///
+/// Yêu cầu thiết kế (bám res_screens):
+/// - Giữ màu sắc/bố cục neon green + dark surface.
+/// - Vừa quét xong: chỉ hiển thị "Hướng dẫn nhanh" (chung cho cả nhóm 6 lớp).
+/// - Khi người dùng "Tối ưu" (tinh chỉnh tình trạng) hoặc "Xem chi tiết": mới hiển thị hướng dẫn chi tiết.
+class WasteResultScreen extends StatefulWidget {
+  final String predictedKey;
+  final String predictedLabel;
+  final double confidence;
+  final List<MapEntry<int, double>>? top2;
+
+  /// Nếu bạn truyền từ assets: 'assets/images/demo_bottle.webp'
+  final String? imageAsset;
+
+  /// Nếu bạn truyền từ camera/gallery: path file ảnh
+  final String? imagePath;
+
+  const WasteResultScreen({
+    super.key,
+    required this.predictedKey,
+    required this.predictedLabel,
+    required this.confidence,
+    this.top2,
+    this.imageAsset,
+    this.imagePath,
+  });
+
+  @override
+  State<WasteResultScreen> createState() => _WasteResultScreenState();
+}
+
+class _WasteResultScreenState extends State<WasteResultScreen> {
+  static const double _threshold = 0.70; // theo kế hoạch: Confidence >70% mới chốt
+
+  // Demo điểm thu gom (bạn có thể thay bằng data thật hoặc tìm điểm gần nhất theo GPS sau này).
+  static const String _dropoffName = 'Điểm thu gom ReShare – 199 Đại La';
+  static const String _dropoffAddress = '199 Đại La, Hai Bà Trưng, Hà Nội';
+  static const double _dropoffLat = 21.0039;
+  static const double _dropoffLng = 105.8469;
+
+  late String _finalKey;
+  late String _finalLabel;
+  bool _userCorrected = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _finalKey = widget.predictedKey;
+    _finalLabel = widget.predictedLabel;
+  }
+
+  Future<void> _openGuideSteps(BuildContext context, String key) async {
+    final guide = guideForKey(key);
+    await showDialog(
+      context: context,
+      barrierDismissible: true,
+      // Modal tự vẽ overlay 50%, nên barrierColor để trong suốt.
+      barrierColor: Colors.transparent,
+      builder: (_) {
+        return GuideStepsModal(
+
+          guide: guide,
+          onFinish: (earned) async {
+            final (awarded, total) = await PointsService.instance.awardForGuideCompletion(
+              guideId: guide.id,
+              points: earned,
+              title: 'Hoàn thành: ${guide.title}',
+            );
+
+            if (!mounted) return;
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text('Hoàn thành! +$awarded điểm • Tổng: $total')),
+            );
+
+            // Tự động đóng modal và quay về Trang chủ sau khi cộng điểm.
+            // (HomeScreen sẽ tự reload điểm nhờ Navigator.push(...).then/_load)
+            Navigator.of(context).pop(); // close guide modal
+            await Future.delayed(const Duration(milliseconds: 200));
+            if (!mounted) return;
+            Navigator.of(context).popUntil((route) => route.isFirst);
+          },
+        );
+      },
+    );
+  }
+
+  Future<void> _openDropoffOnMaps() async {
+    // Universal Google Maps link (mở Google Maps/Maps tuỳ máy).
+    final uri = Uri.parse('https://www.google.com/maps/search/?api=1&query=$_dropoffLat,$_dropoffLng');
+    final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    if (!ok && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Không mở được ứng dụng bản đồ.')),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final info = wasteInfoForKey(_finalKey);
+    final confPct = (widget.confidence * 100).round();
+    final uncertain = widget.confidence < _threshold;
+
+    // Đồng bộ theme với toàn dự án (seed green + surface sáng).
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+    final primary = const Color(0xFF19E35A); // fresh green
+
+    final bg = theme.scaffoldBackgroundColor;
+    final surface = scheme.surface;
+    final border = isDark ? Colors.white.withValues(alpha: 0.12) : Colors.black.withValues(alpha: 0.08);
+
+    final heroImage = _buildHeroImage();
+
+    final guide = guideForKey(_finalKey);
+
+    return Scaffold(
+      backgroundColor: bg,
+      appBar: AppBar(
+        backgroundColor: bg,
+        elevation: 0,
+        centerTitle: true,
+        title: const Text('Kết quả & Tinh chỉnh', style: TextStyle(fontWeight: FontWeight.w900)),
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_ios_new_rounded),
+          onPressed: () => Navigator.pop(context),
+        ),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.more_horiz_rounded),
+            onPressed: () {},
+          ),
+        ],
+      ),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 18),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Hero image card + nhãn đè lên ảnh (solid, không transparent)
+            Stack(
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(20),
+                  child: heroImage,
+                ),
+                Positioned(
+                  top: 12,
+                  left: 12,
+                  child: _SolidPill(
+                    icon: Icons.verified_rounded,
+                    text: 'Độ tin cậy $confPct%',
+                    background: const Color(0xFF19E35A),
+                  ),
+                ),
+                Positioned(
+                  top: 12,
+                  right: 12,
+                  child: _SolidPill(
+                    text: info.recyclable ? 'TÁI CHẾ' : 'KHÔNG TÁI CHẾ',
+                    background: info.recyclable ? const Color(0xFF19E35A) : const Color(0xFFEF4444),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+
+            // Fallback nếu không chắc
+            if (uncertain && (widget.top2?.isNotEmpty ?? false)) ...[
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: isDark ? Colors.amber.withValues(alpha: 0.10) : const Color(0xFFFFF8E1),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: isDark ? Colors.amber.withValues(alpha: 0.25) : const Color(0xFFFFECB3)),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: isDark ? 0.18 : 0.06),
+                      blurRadius: 18,
+                      offset: const Offset(0, 10),
+                    ),
+                  ],
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Row(
+                      children: [
+                        Icon(Icons.help_outline_rounded),
+                        SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            'Mình chưa chắc kết quả. Bạn chọn đúng loại giúp mình nhé:',
+                            style: TextStyle(fontWeight: FontWeight.w800),
+                          ),
+                        )
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 10,
+                      runSpacing: 10,
+                      children: widget.top2!.map((e) {
+                        final idx = e.key;
+                        final key = GarbageClassifier.keys[idx];
+                        final label = GarbageClassifier.labelsVi[idx];
+                        final pct = (e.value * 100).round();
+                        return OutlinedButton(
+                          onPressed: () {
+                            setState(() {
+                              _finalKey = key;
+                              _finalLabel = label;
+                              _userCorrected = true;
+                            });
+                          },
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: isDark ? Colors.white : Colors.black,
+                            side: BorderSide(color: border),
+                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                          ),
+                          child: Text('$label ($pct%)', style: const TextStyle(fontWeight: FontWeight.w800)),
+                        );
+                      }).toList(),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Gợi ý: vật thể nên chiếm ~60% khung hình, đủ sáng, ảnh không bị mờ.',
+                      style: TextStyle(color: isDark ? Colors.white70 : Colors.black.withValues(alpha: 0.7)),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 16),
+            ],
+
+            // Chips
+            Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              children: info.chips.map((t) => _PillChip(text: t, isDark: isDark)).toList(),
+            ),
+
+            const SizedBox(height: 18),
+
+            // Hướng dẫn thu gom (phiên bản production: hướng dẫn chung theo nhóm, không tuỳ chỉnh)
+            _SectionTitle(
+              icon: Icons.task_alt,
+              title: 'Hướng dẫn thu gom',
+              color: primary,
+            ),
+            const SizedBox(height: 10),
+
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: surface,
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: border),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: isDark ? 0.18 : 0.06),
+                    blurRadius: 18,
+                    offset: const Offset(0, 10),
+                  ),
+                ],
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    guide.title,
+                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    guide.summary,
+                    style: TextStyle(
+                      color: isDark ? Colors.white70 : Colors.black.withValues(alpha: 0.75),
+                      height: 1.3,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: guide.includes.map((t) => _PillChip(text: t, isDark: isDark)).toList(),
+                  ),
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton.icon(
+                      onPressed: () => _openGuideSteps(context, _finalKey),
+                      icon: const Icon(Icons.play_arrow_rounded),
+                      label: Text('Xử lý (${guide.steps.length} bước)'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
+            const SizedBox(height: 8),
+
+            // Gợi ý điểm thu gom (nhấn để mở Maps)
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: surface,
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: border),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: isDark ? 0.18 : 0.06),
+                    blurRadius: 18,
+                    offset: const Offset(0, 10),
+                  ),
+                ],
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(Icons.place_rounded, color: primary),
+                      const SizedBox(width: 10),
+                      const Expanded(
+                        child: Text('Điểm thu gom gần bạn', style: TextStyle(fontWeight: FontWeight.w900)),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Text(_dropoffName, style: const TextStyle(fontWeight: FontWeight.w900)),
+                  const SizedBox(height: 4),
+                  Text(
+                    _dropoffAddress,
+                    style: TextStyle(
+                      color: isDark ? Colors.white70 : Colors.black.withValues(alpha: 0.75),
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      onPressed: _openDropoffOnMaps,
+                      icon: const Icon(Icons.directions_rounded),
+                      label: const Text('Mở bản đồ chỉ đường', style: TextStyle(fontWeight: FontWeight.w800)),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
+            SizedBox(
+              width: double.infinity,
+              height: 56,
+              child: ElevatedButton.icon(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: primary,
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+                ),
+                onPressed: () => Navigator.pop(context),
+                icon: const Icon(Icons.qr_code_scanner),
+                label: const Text('Quét vật phẩm khác', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<WasteCondition?> _openConditionSheet(BuildContext context, String key, WasteCondition current) {
+    return showModalBottomSheet<WasteCondition>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => _ConditionSheet(groupKey: key, initial: current),
+    );
+  }
+
+  Widget _buildHeroImage() {
+    // ưu tiên ảnh file
+    if (widget.imagePath != null && widget.imagePath!.isNotEmpty) {
+      final f = File(widget.imagePath!);
+      if (f.existsSync()) {
+        return Image.file(
+          f,
+          height: 280,
+          width: double.infinity,
+          fit: BoxFit.cover,
+        );
+      }
+    }
+
+    // fallback asset
+    final asset = (widget.imageAsset != null && widget.imageAsset!.isNotEmpty)
+        ? widget.imageAsset!
+        : 'assets/images/demo_bottle.webp';
+
+    return Image.asset(
+      asset,
+      height: 280,
+      width: double.infinity,
+      fit: BoxFit.cover,
+    );
+  }
+}
+
+class _SolidPill extends StatelessWidget {
+  final IconData? icon;
+  final String text;
+  final Color background;
+
+  const _SolidPill({
+    required this.text,
+    required this.background,
+    this.icon,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (icon != null) ...[
+            Icon(icon, size: 16, color: Colors.white),
+            const SizedBox(width: 6),
+          ],
+          Text(
+            text,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 12,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 0.4,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PillChip extends StatelessWidget {
+  final String text;
+  final bool isDark;
+  const _PillChip({required this.text, required this.isDark});
+
+  @override
+  Widget build(BuildContext context) {
+    final border = isDark ? Colors.white.withValues(alpha: 0.10) : const Color(0xFFE6ECE6);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: isDark ? const Color(0x33162A16) : Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: border),
+      ),
+      child: Text(text, style: TextStyle(fontWeight: FontWeight.w800, color: isDark ? Colors.white70 : Colors.black87)),
+    );
+  }
+}
+
+// Icons cho phần "Hướng dẫn" ở chế độ "Chung" để tránh đơn điệu.
+IconData _quickIconFor(String key, int idx) {
+  switch (key) {
+    case 'hazardous':
+      return [Icons.pan_tool_alt_outlined, Icons.label_important_outline, Icons.location_on_outlined][idx.clamp(0, 2)];
+    case 'organic':
+      return [Icons.layers_outlined, Icons.water_drop_outlined, Icons.delete_outline][idx.clamp(0, 2)];
+    case 'paper':
+      return [Icons.article_outlined, Icons.unfold_more_rounded, Icons.inventory_2_outlined][idx.clamp(0, 2)];
+    case 'metal_glass':
+      return [Icons.wash_outlined, Icons.warning_amber_rounded, Icons.recycling_outlined][idx.clamp(0, 2)];
+    case 'plastic':
+      return [Icons.cleaning_services_outlined, Icons.air_outlined, Icons.recycling_outlined][idx.clamp(0, 2)];
+    case 'inorganic_other':
+    default:
+      return [Icons.category_outlined, Icons.inventory_2_outlined, Icons.delete_outline][idx.clamp(0, 2)];
+  }
+}
+
+Color _quickIconBgFor(String key, int idx, Color primary, bool isDark) {
+  // Nền icon nhẹ, đồng bộ xanh neon nhưng vẫn phân biệt theo bước.
+  final base = primary.withValues(alpha: isDark ? 0.22 : 0.12);
+  if (key == 'hazardous') {
+    // Cảnh báo rõ hơn.
+    return const Color(0xFFFFF1F1);
+  }
+  // tạo khác biệt nhẹ theo index
+  if (idx % 3 == 1) return base.withValues(alpha: 0.85);
+  if (idx % 3 == 2) return base.withValues(alpha: 0.70);
+  return base;
+}
+
+class _InstructionCard extends StatelessWidget {
+  final String title;
+  final String desc;
+  final IconData icon;
+  final Color iconBg;
+
+  final Color primary;
+  final bool isDark;
+
+  const _InstructionCard({
+    required this.title,
+    required this.desc,
+    required this.icon,
+    required this.iconBg,
+    required this.primary,
+    required this.isDark,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final border = isDark ? Colors.white.withValues(alpha: 0.10) : const Color(0xFFE6ECE6);
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: isDark ? const Color(0x33162A16) : Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: border),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+              color: iconBg,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: primary.withValues(alpha: 0.20)),
+            ),
+            alignment: Alignment.center,
+            child: Icon(icon, color: isDark ? Colors.white : Colors.black87),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  title,
+                  style: TextStyle(
+                    fontWeight: FontWeight.w900,
+                    fontSize: 16,
+                    color: isDark ? Colors.white : Colors.black87,
+                  ),
+                ),
+                if (desc.trim().isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    desc,
+                    style: TextStyle(
+                      color: isDark ? Colors.white70 : Colors.black54,
+                      height: 1.35,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SectionTitle extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final Color color;
+  const _SectionTitle({required this.icon, required this.title, required this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Icon(icon, color: color),
+        const SizedBox(width: 8),
+        Text(title, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: color)),
+      ],
+    );
+  }
+}
+
+class _GuideToggle extends StatelessWidget {
+  final bool value; // true = chi tiết
+  final ValueChanged<bool> onChanged;
+  final Color primary;
+  final bool isDark;
+  final bool lockDetailed;
+
+  const _GuideToggle({
+    required this.value,
+    required this.onChanged,
+    required this.primary,
+    required this.isDark,
+    this.lockDetailed = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    // Toggle dạng pill nhỏ, bám style res_screens.
+    final border = (isDark ? Colors.white : Colors.black).withValues(alpha: 0.10);
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: isDark ? const Color(0x33162A16) : Colors.white,
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: border),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _TogglePill(
+            text: 'Nhanh',
+            selected: !value,
+            primary: primary,
+            isDark: isDark,
+            disabled: lockDetailed,
+            onTap: () => onChanged(false),
+          ),
+          const SizedBox(width: 6),
+          _TogglePill(
+            text: 'Chi tiết',
+            selected: value,
+            primary: primary,
+            isDark: isDark,
+            onTap: () => onChanged(true),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _TogglePill extends StatelessWidget {
+  final String text;
+  final bool selected;
+  final VoidCallback onTap;
+  final Color primary;
+  final bool isDark;
+  final bool disabled;
+
+  const _TogglePill({
+    required this.text,
+    required this.selected,
+    required this.onTap,
+    required this.primary,
+    required this.isDark,
+    this.disabled = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: disabled ? null : onTap,
+      borderRadius: BorderRadius.circular(999),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(
+          color: selected ? primary : Colors.transparent,
+          borderRadius: BorderRadius.circular(999),
+        ),
+        child: Text(
+          text,
+          style: TextStyle(
+            fontWeight: FontWeight.w900,
+            fontSize: 12,
+            color: disabled
+                ? (isDark ? Colors.white30 : Colors.black26)
+                : (selected ? Colors.black : (isDark ? Colors.white70 : Colors.black54)),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _QuickGuideCard extends StatelessWidget {
+  final List<String> lines;
+  final Color primary;
+  final bool isDark;
+  const _QuickGuideCard({required this.lines, required this.primary, required this.isDark});
+
+  @override
+  Widget build(BuildContext context) {
+    final border = primary.withValues(alpha: isDark ? 0.20 : 0.18);
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: primary.withValues(alpha: isDark ? 0.03 : 0.05),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: border),
+      ),
+      child: Column(
+        children: [
+          for (int i = 0; i < lines.length; i++) ...[
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: 28,
+                  height: 28,
+                  decoration: BoxDecoration(
+                    color: primary.withValues(alpha: 0.18),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: primary.withValues(alpha: 0.22)),
+                  ),
+                  alignment: Alignment.center,
+                  child: Text('${i + 1}', style: TextStyle(color: primary, fontWeight: FontWeight.w900)),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    lines[i],
+                    style: TextStyle(
+                      height: 1.35,
+                      fontWeight: FontWeight.w700,
+                      color: isDark ? Colors.white70 : Colors.black87,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            if (i != lines.length - 1) const SizedBox(height: 10),
+          ]
+        ],
+      ),
+    );
+  }
+}
+
+class _TapCard extends StatelessWidget {
+  final Widget child;
+  final Color border;
+  final Color surface;
+  final VoidCallback onTap;
+
+  const _TapCard({required this.child, required this.border, required this.surface, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(18),
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: surface,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: border),
+        ),
+        child: child,
+      ),
+    );
+  }
+}
+
+class _ConditionSheet extends StatefulWidget {
+  final String groupKey;
+  final WasteCondition initial;
+  const _ConditionSheet({required this.groupKey, required this.initial});
+
+  @override
+  State<_ConditionSheet> createState() => _ConditionSheetState();
+}
+
+class _ConditionSheetState extends State<_ConditionSheet> {
+  late WasteCondition _c;
+
+  @override
+  void initState() {
+    super.initState();
+    _c = widget.initial;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    const primary = Color(0xFF13EC13);
+    final bg = isDark ? const Color(0xFF0A160A) : const Color(0xFFF6F8F6);
+    final surface = isDark ? const Color(0xFF162A16) : Colors.white;
+    final border = isDark ? Colors.white.withValues(alpha: 0.10) : const Color(0xFFE6ECE6);
+
+    Widget field({required String label, required Widget child}) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(left: 2, bottom: 6),
+            child: Text(label.toUpperCase(),
+                style: TextStyle(
+                    fontSize: 11,
+                    letterSpacing: 1.2,
+                    fontWeight: FontWeight.w900,
+                    color: isDark ? Colors.white54 : Colors.black54)),
+          ),
+          child,
+        ],
+      );
+    }
+
+    InputDecoration deco() => InputDecoration(
+          isDense: true,
+          filled: true,
+          fillColor: isDark ? surface.withValues(alpha: 0.70) : const Color(0xFFF2F4F2),
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(14),
+            borderSide: BorderSide(color: border),
+          ),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(14),
+            borderSide: BorderSide(color: border),
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(14),
+            borderSide: BorderSide(color: primary.withValues(alpha: 0.70), width: 1.2),
+          ),
+          contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        );
+
+    final maxH = MediaQuery.of(context).size.height * 0.80;
+
+    return Container(
+      height: maxH,
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      child: Column(
+        children: [
+          const SizedBox(height: 10),
+          Container(width: 46, height: 5, decoration: BoxDecoration(color: border, borderRadius: BorderRadius.circular(99))),
+          const SizedBox(height: 12),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Row(
+              children: [
+                Icon(Icons.tune, color: primary),
+                const SizedBox(width: 10),
+                const Expanded(
+                  child: Text('Tùy chỉnh', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
+                ),
+                TextButton(
+                  onPressed: () => setState(() => _c = const WasteCondition()),
+                  child: const Text('Đặt lại'),
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+              child: Column(
+                children: [
+                  if (widget.groupKey == 'plastic') ...[
+                    Row(
+                      children: [
+                        Expanded(
+                          child: field(
+                            label: 'Độ cứng',
+                            child: DropdownButtonFormField<String>(
+                              value: _c.form,
+                              decoration: deco(),
+                              items: const [
+                                DropdownMenuItem(value: 'auto', child: Text('Chung')),
+                                DropdownMenuItem(value: 'soft', child: Text('Mềm')),
+                                DropdownMenuItem(value: 'hard', child: Text('Cứng')),
+                              ],
+                              onChanged: (v) => setState(() => _c = _c.copyWith(form: v)),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: field(
+                            label: 'Độ sạch',
+                            child: DropdownButtonFormField<String>(
+                              value: _c.cleanliness,
+                              decoration: deco(),
+                              items: const [
+                                DropdownMenuItem(value: 'auto', child: Text('Chung')),
+                                DropdownMenuItem(value: 'dirty', child: Text('Bẩn')),
+                                DropdownMenuItem(value: 'clean', child: Text('Sạch')),
+                              ],
+                              onChanged: (v) => setState(() => _c = _c.copyWith(cleanliness: v)),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    if (_c.form == 'hard')
+                      field(
+                        label: 'Có thể ép gọn',
+                        child: DropdownButtonFormField<String>(
+                          value: _c.compressible,
+                          decoration: deco(),
+                          items: const [
+                            DropdownMenuItem(value: 'auto', child: Text('Chung')),
+                            DropdownMenuItem(value: 'yes', child: Text('Ép được')),
+                            DropdownMenuItem(value: 'no', child: Text('Không ép được')),
+                          ],
+                          onChanged: (v) => setState(() => _c = _c.copyWith(compressible: v)),
+                        ),
+                      ),
+                  ] else if (widget.groupKey == 'paper') ...[
+                    Row(
+                      children: [
+                        Expanded(
+                          child: field(
+                            label: 'Độ khô',
+                            child: DropdownButtonFormField<String>(
+                              value: _c.dryness,
+                              decoration: deco(),
+                              items: const [
+                                DropdownMenuItem(value: 'auto', child: Text('Chung')),
+                                DropdownMenuItem(value: 'dry', child: Text('Khô')),
+                                DropdownMenuItem(value: 'wet', child: Text('Ẩm/ướt')),
+                              ],
+                              onChanged: (v) => setState(() => _c = _c.copyWith(dryness: v)),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: field(
+                            label: 'Tình trạng',
+                            child: DropdownButtonFormField<String>(
+                              value: _c.stain,
+                              decoration: deco(),
+                              items: const [
+                                DropdownMenuItem(value: 'auto', child: Text('Chung')),
+                                DropdownMenuItem(value: 'clean', child: Text('Sạch')),
+                                DropdownMenuItem(value: 'oily', child: Text('Dính dầu/đồ ăn')),
+                              ],
+                              onChanged: (v) => setState(() => _c = _c.copyWith(stain: v)),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    field(
+                      label: 'Độ dày',
+                      child: DropdownButtonFormField<String>(
+                        value: _c.thickness,
+                        decoration: deco(),
+                        items: const [
+                          DropdownMenuItem(value: 'auto', child: Text('Chung')),
+                          DropdownMenuItem(value: 'thin', child: Text('Mỏng')),
+                          DropdownMenuItem(value: 'thick', child: Text('Dày (carton)')),
+                        ],
+                        onChanged: (v) => setState(() => _c = _c.copyWith(thickness: v)),
+                      ),
+                    ),
+                  ] else if (widget.groupKey == 'metal_glass') ...[
+                    Row(
+                      children: [
+                        Expanded(
+                          child: field(
+                            label: 'Tình trạng',
+                            child: DropdownButtonFormField<String>(
+                              value: _c.intactness,
+                              decoration: deco(),
+                              items: const [
+                                DropdownMenuItem(value: 'auto', child: Text('Chung')),
+                                DropdownMenuItem(value: 'intact', child: Text('Nguyên vẹn')),
+                                DropdownMenuItem(value: 'broken', child: Text('Vỡ / sắc')),
+                              ],
+                              onChanged: (v) => setState(() => _c = _c.copyWith(intactness: v)),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: field(
+                            label: 'Vật liệu',
+                            child: DropdownButtonFormField<String>(
+                              value: _c.materialHint,
+                              decoration: deco(),
+                              items: const [
+                                DropdownMenuItem(value: 'auto', child: Text('Chung')),
+                                DropdownMenuItem(value: 'metal', child: Text('Kim loại')),
+                                DropdownMenuItem(value: 'glass', child: Text('Thủy tinh')),
+                              ],
+                              onChanged: (v) => setState(() => _c = _c.copyWith(materialHint: v)),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ] else if (widget.groupKey == 'organic') ...[
+                    Row(
+                      children: [
+                        Expanded(
+                          child: field(
+                            label: 'Độ ẩm',
+                            child: DropdownButtonFormField<String>(
+                              value: _c.wetness,
+                              decoration: deco(),
+                              items: const [
+                                DropdownMenuItem(value: 'auto', child: Text('Chung')),
+                                DropdownMenuItem(value: 'wet', child: Text('Ướt')),
+                                DropdownMenuItem(value: 'dry', child: Text('Khô')),
+                              ],
+                              onChanged: (v) => setState(() => _c = _c.copyWith(wetness: v)),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: field(
+                            label: 'Dạng',
+                            child: DropdownButtonFormField<String>(
+                              value: _c.kind,
+                              decoration: deco(),
+                              items: const [
+                                DropdownMenuItem(value: 'auto', child: Text('Chung')),
+                                DropdownMenuItem(value: 'food', child: Text('Thức ăn')),
+                                DropdownMenuItem(value: 'yard', child: Text('Lá/cây')),
+                              ],
+                              onChanged: (v) => setState(() => _c = _c.copyWith(kind: v)),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ] else if (widget.groupKey == 'hazardous') ...[
+                    field(
+                      label: 'Tình huống (tuỳ chọn)',
+                      child: DropdownButtonFormField<String>(
+                        value: _c.hazardType,
+                        decoration: deco(),
+                        items: const [
+                          DropdownMenuItem(value: 'auto', child: Text('Chung')),
+                          // Dùng mô tả theo "tình trạng/nguy cơ" để tránh cảm giác hỏi "đây là rác gì".
+                          DropdownMenuItem(value: 'sharp_medical', child: Text('Có vật sắc nhọn')),
+                          DropdownMenuItem(value: 'bulb', child: Text('Dễ vỡ (thuỷ tinh/đèn)')),
+                          DropdownMenuItem(value: 'chemical', child: Text('Có chất lỏng / hoá chất')),
+                          DropdownMenuItem(value: 'aerosol', child: Text('Áp suất (bình xịt)')),
+                          DropdownMenuItem(value: 'battery', child: Text('Nguồn điện (pin/ắc quy)')),
+                        ],
+                        onChanged: (v) => setState(() => _c = _c.copyWith(hazardType: v)),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    field(
+                      label: 'Rò rỉ',
+                      child: DropdownButtonFormField<String>(
+                        value: _c.leaking,
+                        decoration: deco(),
+                        items: const [
+                          DropdownMenuItem(value: 'auto', child: Text('Chung')),
+                          DropdownMenuItem(value: 'normal', child: Text('Bình thường')),
+                          DropdownMenuItem(value: 'leaking', child: Text('Có rò rỉ')),
+                        ],
+                        onChanged: (v) => setState(() => _c = _c.copyWith(leaking: v)),
+                      ),
+                    ),
+                  ] else ...[
+                    Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: surface.withValues(alpha: 0.55),
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: border),
+                      ),
+                      child: Text(
+                        'Nhóm này hiện chưa cần tinh chỉnh tình trạng. Bạn có thể xem hướng dẫn chi tiết ngay trên màn hình kết quả.',
+                        style: TextStyle(color: isDark ? Colors.white70 : Colors.black54, height: 1.35),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+            child: Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: () => Navigator.pop(context),
+                    style: OutlinedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      side: BorderSide(color: border),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                    ),
+                    child: const Text('Đóng'),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: ElevatedButton(
+                    onPressed: () => Navigator.pop(context, _c),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: primary,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                    ),
+                    child: const Text('Áp dụng', style: TextStyle(fontWeight: FontWeight.w900)),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
