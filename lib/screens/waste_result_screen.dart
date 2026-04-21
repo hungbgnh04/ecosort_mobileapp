@@ -1,17 +1,14 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
-// Map tạm thời ẩn theo yêu cầu nên không dùng MapsConfig ở màn kết quả.
+import 'package:google_maps_flutter/google_maps_flutter.dart';
 import '../data/waste_knowledge.dart';
 import '../data/waste_guides.dart';
 import '../ml/garbage_classifier.dart';
-// import '../services/dropoff_service.dart'; // map tạm ẩn
 import '../services/points_service.dart';
 
 import '../widgets/guide_steps_modal.dart';
-
-// import 'map_screen.dart'; // tạm ẩn
+import 'map_screen.dart';
 
 /// Kết quả phân loại + hướng dẫn xử lý.
 ///
@@ -101,13 +98,35 @@ class _WasteResultScreenState extends State<WasteResultScreen> {
   }
 
   Future<void> _openDropoffOnMaps() async {
-    // Universal Google Maps link (mở Google Maps/Maps tuỳ máy).
-    final uri = Uri.parse('https://www.google.com/maps/search/?api=1&query=$_dropoffLat,$_dropoffLng');
-    final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
-    if (!ok && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Không mở được ứng dụng bản đồ.')),
-      );
+    final initialWasteType = _mapWasteKeyToFilter(_finalKey);
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => MapScreen(
+          title: 'Điểm thu gom gần bạn',
+          source: 'result',
+          scanId: _finalKey,
+          initialWasteType: initialWasteType,
+          initialLatLng: const LatLng(_dropoffLat, _dropoffLng),
+          highlightNearest: true,
+          autoOpenNearestIfSingleResult: true,
+        ),
+      ),
+    );
+  }
+
+  String _mapWasteKeyToFilter(String key) {
+    switch (key) {
+      case 'organic':
+        return 'organic';
+      case 'hazardous':
+        return 'hazardous';
+      case 'plastic':
+      case 'paper':
+      case 'metal_glass':
+      case 'inorganic_other':
+      default:
+        return 'recyclable';
     }
   }
 

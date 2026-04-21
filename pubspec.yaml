@@ -1,11 +1,11 @@
-name: ECOSort
+name: ecosort
 description: "A new Flutter project."
 publish_to: 'none'
 
 version: 1.0.0+1
 
 environment:
-  sdk: ^3.10.8
+  sdk: ">=3.10.4 <4.0.0"
 
 dependencies:
   flutter:
@@ -25,7 +25,7 @@ dependencies:
   # Local state
   shared_preferences: ^2.2.3
 
-  # Network (AI classify service, etc.)
+  # Network
   http: ^1.2.2
 
   # Inference (YOLO classify ONNX)
@@ -34,10 +34,22 @@ dependencies:
   # Maps
   google_maps_flutter: ^2.6.0
   geolocator: ^10.0.0
-  url_launcher: 6.3.2
+  url_launcher: ^6.3.2
 
-  # Google account link (profile/email/avatar)
+  # Google Sign-In
   google_sign_in: ^6.2.1
+  flutter_svg: ^2.0.10+1
+
+  # Firebase
+  firebase_core: ^3.15.2
+  firebase_auth: ^5.6.3
+  cloud_firestore: ^5.6.12
+  firebase_storage: ^12.4.10
+  firebase_messaging: ^15.2.10
+  firebase_remote_config: ^5.4.7
+  firebase_analytics: ^11.5.0
+  firebase_crashlytics: ^4.3.10
+  cloud_functions: ^5.6.2
 
 dev_dependencies:
   flutter_test:
@@ -48,10 +60,8 @@ dev_dependencies:
 flutter_launcher_icons:
   android: true
   ios: true
-
   image_path: assets/images/app_icon_1024.png
-
-  adaptive_icon_background: "#ffffff"   # hoặc trắng
+  adaptive_icon_background: "#ffffff"
   adaptive_icon_foreground: assets/images/app_icon_foreground.png
 
 flutter:
@@ -61,3 +71,4 @@ flutter:
     - assets/models/best.onnx
     - assets/models/last.onnx
     - assets/images/
+    - assets/icons/

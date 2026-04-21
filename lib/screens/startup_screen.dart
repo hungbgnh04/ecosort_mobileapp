@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 
 import '../ml/garbage_classifier.dart';
 import '../services/google_account_service.dart';
+import '../services/user_profile_service.dart';
+import 'login_screen.dart';
 import 'dart:ui';
 
 /// Startup screen (in-app splash) – styled to match the provided mock.
@@ -38,6 +40,7 @@ class _StartupScreenState extends State<StartupScreen>
   }
 
   Future<void> _boot() async {
+    late final bool isLoggedIn;
     try {
       // Restore Google sign-in state (no Drive scopes)
       // (GoogleAccountService.init() already attempts signInSilently).
@@ -45,8 +48,21 @@ class _StartupScreenState extends State<StartupScreen>
 
       // Load model once at startup (if your app already caches, this is cheap)
       await GarbageClassifier.instance.load();
+
+      final profile = await UserProfileService.instance.getProfile();
+      final googleUser = GoogleAccountService.instance.currentUser.value;
+      if (!profile.isGoogleLinked && googleUser != null) {
+        await UserProfileService.instance.setFromGoogle(
+          displayName: googleUser.displayName ?? 'Người dùng',
+          email: googleUser.email,
+          photoUrl: googleUser.photoUrl,
+        );
+      }
+      final refreshedProfile = await UserProfileService.instance.getProfile();
+      isLoggedIn = refreshedProfile.isGoogleLinked;
     } catch (e) {
       _error = e;
+      isLoggedIn = false;
     }
 
     if (!mounted) return;
@@ -55,7 +71,9 @@ class _StartupScreenState extends State<StartupScreen>
     if (!mounted) return;
 
     Navigator.of(context).pushReplacement(
-      MaterialPageRoute(builder: (_) => widget.next),
+      MaterialPageRoute(
+        builder: (_) => isLoggedIn ? widget.next : const LoginScreen(),
+      ),
     );
   }
 

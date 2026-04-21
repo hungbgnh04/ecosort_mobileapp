@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../services/points_service.dart';
 import '../services/google_account_service.dart';
 import '../services/user_profile_service.dart';
+import 'login_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -16,6 +17,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   int _streak = 0;
   List<PointsEvent> _history = const [];
   bool _loading = true;
+  bool _googleActionLoading = false;
   UserProfile _profile = const UserProfile(displayName: 'Xuân Phúc', handle: 'ecosort_mobileapp');
 
   Future<void> _load() async {
@@ -35,6 +37,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Future<void> _linkGoogle() async {
+    if (_googleActionLoading) return;
+    setState(() => _googleActionLoading = true);
     try {
       final user = await GoogleAccountService.instance.signIn();
       if (user == null) return;
@@ -54,6 +58,29 @@ class _ProfileScreenState extends State<ProfileScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Không thể liên kết Google: $e')),
       );
+    } finally {
+      if (mounted) setState(() => _googleActionLoading = false);
+    }
+  }
+
+  Future<void> _logoutGoogle() async {
+    if (_googleActionLoading) return;
+    setState(() => _googleActionLoading = true);
+    try {
+      await GoogleAccountService.instance.signOut();
+      await UserProfileService.instance.clearGoogleLink();
+      if (!mounted) return;
+      Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute(builder: (_) => const LoginScreen()),
+        (_) => false,
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Không thể đăng xuất Google: $e')),
+      );
+    } finally {
+      if (mounted) setState(() => _googleActionLoading = false);
     }
   }
 
@@ -67,6 +94,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Widget build(BuildContext context) {
     const green = Color(0xFF19E35A);
     const cardBg = Color(0xFFEAF3ED);
+    final email = _profile.email?.trim();
+    final hasEmail = email != null && email.isNotEmpty;
+    final showHandle =
+        _profile.handle.trim().isNotEmpty && (!hasEmail || _profile.handle.trim().toLowerCase() != email.toLowerCase());
 
     return Scaffold(
       body: SafeArea(
@@ -123,15 +154,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             _profile.displayName,
                             style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
                           ),
-                          const SizedBox(height: 2),
-                          Text(
-                            _profile.handle,
-                            style: const TextStyle(color: Colors.black54, fontWeight: FontWeight.w600),
-                          ),
-                          if (_profile.email != null && _profile.email!.isNotEmpty) ...[
+                          if (showHandle) ...[
                             const SizedBox(height: 2),
                             Text(
-                              _profile.email!,
+                              _profile.handle,
+                              style: const TextStyle(color: Colors.black54, fontWeight: FontWeight.w600),
+                            ),
+                          ],
+                          if (hasEmail) ...[
+                            const SizedBox(height: 2),
+                            Text(
+                              email,
                               style: const TextStyle(color: Colors.black54, fontWeight: FontWeight.w600),
                             ),
                           ],
@@ -144,9 +177,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           SizedBox(
                             height: 36,
                             child: OutlinedButton.icon(
-                              onPressed: _linkGoogle,
-                              icon: const Icon(Icons.link, size: 18),
-                              label: Text(_profile.isGoogleLinked ? 'Đã liên kết Google' : 'Liên kết Google'),
+                              onPressed: _googleActionLoading
+                                  ? null
+                                  : (_profile.isGoogleLinked ? _logoutGoogle : _linkGoogle),
+                              icon: Icon(_profile.isGoogleLinked ? Icons.logout_rounded : Icons.login_rounded, size: 18),
+                              label: Text(
+                                _googleActionLoading
+                                    ? 'Đang xử lý...'
+                                    : (_profile.isGoogleLinked ? 'Đăng xuất Google' : 'Đăng nhập Google'),
+                              ),
                             ),
                           ),
                         ],

@@ -147,7 +147,16 @@ class _HomeScreenState extends State<HomeScreen> {
                     icon: Icons.map_rounded,
                     bg: const Color(0xFFEAF6FF),
                     iconColor: const Color(0xFF1976D2),
-                    onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const MapScreen(title: 'Điểm thu gom', lat: 21.0285, lng: 105.8542))),
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const MapScreen(
+                          title: 'Điểm thu gom gần bạn',
+                          source: 'home',
+                          highlightNearest: true,
+                        ),
+                      ),
+                    ),
                   ),
                   _QuickActionCard(
                     title: 'Thử thách',
