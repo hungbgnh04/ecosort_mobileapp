@@ -33,10 +33,10 @@ class _MapScreenState extends State<MapScreen> {
   static const LatLng _fallbackCenter = LatLng(21.0285, 105.8542);
   static const List<_WasteFilter> _filters = <_WasteFilter>[
     _WasteFilter(id: 'all', label: 'Tất cả'),
-    _WasteFilter(id: 'recyclable', label: 'Tái chế'),
-    _WasteFilter(id: 'organic', label: 'Hữu cơ'),
-    _WasteFilter(id: 'hazardous', label: 'Nguy hại'),
-    _WasteFilter(id: 'battery_electronic', label: 'Pin / điện tử'),
+    _WasteFilter(id: 'recyclable', label: '♻️ Tái chế'),
+    _WasteFilter(id: 'organic', label: '🌿 Hữu cơ'),
+    _WasteFilter(id: 'hazardous', label: '⚠️ Nguy hại'),
+    _WasteFilter(id: 'battery_electronic', label: '🔋 Pin / Điện tử'),
   ];
 
   GoogleMapController? _controller;
@@ -118,19 +118,9 @@ class _MapScreenState extends State<MapScreen> {
       final lastKnown = await Geolocator.getLastKnownPosition();
       if (lastKnown != null) {
         _currentPosition = lastKnown;
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Đang dùng vị trí gần nhất đã biết.')),
-          );
-        }
         return LatLng(lastKnown.latitude, lastKnown.longitude);
       }
 
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Không thể xác định vị trí hiện tại.')),
-        );
-      }
       return widget.initialLatLng ?? _fallbackCenter;
     } catch (_) {
       return widget.initialLatLng ?? _fallbackCenter;
@@ -140,51 +130,75 @@ class _MapScreenState extends State<MapScreen> {
   }
 
   Future<Position?> _checkAndRequestLocationPermission() async {
+    var permission = await Geolocator.checkPermission();
+    _permission = permission;
+
+    // Already granted — skip the explanation dialog entirely.
+    if (permission == LocationPermission.always ||
+        permission == LocationPermission.whileInUse) {
+      final enabled = await Geolocator.isLocationServiceEnabled();
+      if (!enabled) {
+        _errorMessage = 'GPS đang tắt. Vui lòng bật GPS để xem vị trí của bạn.';
+        return null;
+      }
+      return Geolocator.getCurrentPosition(
+          desiredAccuracy: LocationAccuracy.medium);
+    }
+
+    if (permission == LocationPermission.deniedForever) {
+      _errorMessage =
+          'Quyền vị trí bị từ chối vĩnh viễn. Bật lại trong Cài đặt ứng dụng.';
+      return null;
+    }
+
+    // First time / denied — show explanation once.
+    if (!mounted) return null;
     final explain = await showDialog<bool>(
       context: context,
       barrierDismissible: true,
       builder: (ctx) => AlertDialog(
-        title: const Text('Quyền vị trí'),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        title: const Text('Dùng vị trí của bạn',
+            style: TextStyle(fontWeight: FontWeight.w900)),
         content: const Text(
-          'Cho phép truy cập vị trí để tìm điểm thu gom gần bạn chính xác hơn.',
-        ),
+            'Cho phép truy cập vị trí để tìm điểm thu gom gần bạn nhất.'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Để sau')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Cho phép')),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Để sau')),
+          FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Cho phép')),
         ],
       ),
     );
 
     if (explain != true) {
-      _errorMessage =
-          'Không thể lấy vị trí hiện tại. Vui lòng bật quyền vị trí để xem điểm gần bạn chính xác hơn.';
+      _errorMessage = 'Chưa cấp quyền vị trí. Nhấn 📍 để thử lại.';
       return null;
     }
 
     final enabled = await Geolocator.isLocationServiceEnabled();
     if (!enabled) {
-      _errorMessage = 'Thiết bị đang tắt GPS. Đang dùng vùng mặc định.';
+      _errorMessage = 'GPS đang tắt. Bật GPS và nhấn 📍 để thử lại.';
       return null;
     }
 
-    var permission = await Geolocator.checkPermission();
-    if (permission == LocationPermission.denied) {
-      permission = await Geolocator.requestPermission();
-    }
+    permission = await Geolocator.requestPermission();
     _permission = permission;
 
     if (permission == LocationPermission.deniedForever) {
       _errorMessage =
-          'Bạn đã tắt quyền vị trí. Hãy bật lại trong Cài đặt để dùng tính năng tìm điểm thu gom gần bạn.';
+          'Quyền vị trí bị từ chối vĩnh viễn. Bật lại trong Cài đặt ứng dụng.';
       return null;
     }
     if (permission == LocationPermission.denied) {
-      _errorMessage =
-          'Không thể lấy vị trí hiện tại. Vui lòng bật quyền vị trí để xem điểm gần bạn chính xác hơn.';
+      _errorMessage = 'Chưa cấp quyền vị trí. Nhấn 📍 để thử lại.';
       return null;
     }
 
-    return Geolocator.getCurrentPosition(desiredAccuracy: LocationAccuracy.medium);
+    return Geolocator.getCurrentPosition(
+        desiredAccuracy: LocationAccuracy.medium);
   }
 
   List<_UiPoint> _applyDistance(List<_UiPoint> input, LatLng center) {
@@ -205,12 +219,16 @@ class _MapScreenState extends State<MapScreen> {
   void _applyWasteFilter(String filter, {bool animateCamera = false}) {
     final filtered = filter == 'all'
         ? _points
-        : _points.where((p) => p.supportedWasteTypes.contains(filter)).toList(growable: false);
+        : _points
+            .where((p) => p.supportedWasteTypes.contains(filter))
+            .toList(growable: false);
 
     final sorted = filtered.toList()
       ..sort((a, b) {
-        final aMatch = widget.initialWasteType != null && a.supportedWasteTypes.contains(widget.initialWasteType);
-        final bMatch = widget.initialWasteType != null && b.supportedWasteTypes.contains(widget.initialWasteType);
+        final aMatch = widget.initialWasteType != null &&
+            a.supportedWasteTypes.contains(widget.initialWasteType);
+        final bMatch = widget.initialWasteType != null &&
+            b.supportedWasteTypes.contains(widget.initialWasteType);
         if (aMatch != bMatch) return aMatch ? -1 : 1;
         return a.distanceMeters.compareTo(b.distanceMeters);
       });
@@ -218,7 +236,8 @@ class _MapScreenState extends State<MapScreen> {
     setState(() {
       _selectedFilter = filter;
       _filtered = sorted;
-      _recommendedPointId = widget.highlightNearest && sorted.isNotEmpty ? sorted.first.id : null;
+      _recommendedPointId =
+          widget.highlightNearest && sorted.isNotEmpty ? sorted.first.id : null;
       _selectedPointId = sorted.any((p) => p.id == _selectedPointId)
           ? _selectedPointId
           : (sorted.isNotEmpty ? sorted.first.id : null);
@@ -231,48 +250,38 @@ class _MapScreenState extends State<MapScreen> {
   }
 
   Set<Marker> _buildMarkers() {
-    final markers = _filtered.map((p) {
+    return _filtered.map((p) {
       final selected = p.id == _selectedPointId;
       final recommended = p.id == _recommendedPointId;
       return Marker(
         markerId: MarkerId(p.id),
         position: LatLng(p.latitude, p.longitude),
         zIndexInt: selected ? 2 : (recommended ? 1 : 0),
-        icon: BitmapDescriptor.defaultMarkerWithHue(_markerHueForPoint(p, selected: selected, recommended: recommended)),
+        icon: BitmapDescriptor.defaultMarkerWithHue(
+            _markerHueForPoint(p, selected: selected, recommended: recommended)),
+        infoWindow: InfoWindow(title: p.name, snippet: p.address),
         onTap: () {
           setState(() => _selectedPointId = p.id);
           _focusOnPoint(p);
         },
       );
     }).toSet();
-
-    final me = _currentPosition;
-    if (me != null) {
-      markers.add(
-        Marker(
-          markerId: const MarkerId('my_current_location'),
-          position: LatLng(me.latitude, me.longitude),
-          zIndexInt: 3,
-          icon: BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueCyan),
-          infoWindow: const InfoWindow(title: 'Vị trí của tôi hiện tại'),
-        ),
-      );
-    }
-    return markers;
   }
 
-  double _markerHueForPoint(_UiPoint p, {required bool selected, required bool recommended}) {
+  double _markerHueForPoint(_UiPoint p,
+      {required bool selected, required bool recommended}) {
     if (selected) return BitmapDescriptor.hueAzure;
     if (recommended) return BitmapDescriptor.hueViolet;
-    if (p.supportedWasteTypes.contains('hazardous')) return BitmapDescriptor.hueRed;
-    if (p.supportedWasteTypes.contains('battery_electronic')) return BitmapDescriptor.hueOrange;
-    if (p.supportedWasteTypes.contains('organic')) return BitmapDescriptor.hueGreen;
+    if (p.supportedWasteTypes.contains('hazardous')) { return BitmapDescriptor.hueRed; }
+    if (p.supportedWasteTypes.contains('battery_electronic')) { return BitmapDescriptor.hueOrange; }
+    if (p.supportedWasteTypes.contains('organic')) { return BitmapDescriptor.hueGreen; }
     return BitmapDescriptor.hueBlue;
   }
 
   Future<void> _focusOnPoint(_UiPoint point) async {
     await _controller?.animateCamera(
-      CameraUpdate.newLatLngZoom(LatLng(point.latitude, point.longitude), 15.2),
+      CameraUpdate.newLatLngZoom(
+          LatLng(point.latitude, point.longitude), 15.2),
     );
   }
 
@@ -300,21 +309,21 @@ class _MapScreenState extends State<MapScreen> {
           southwest: LatLng(minLat, minLng),
           northeast: LatLng(maxLat, maxLng),
         ),
-        64,
+        72,
       ),
     );
   }
 
   Future<void> _centerToUserLocation() async {
-    final p = _currentPosition;
-    if (p == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Chưa có vị trí hiện tại để định vị lại.')),
-      );
+    if (_isLocating) return;
+    // If we don't have a position yet, trigger the full location flow.
+    if (_currentPosition == null) {
+      await _loadMapFlow();
       return;
     }
+    final p = _currentPosition!;
     await _controller?.animateCamera(
-      CameraUpdate.newLatLngZoom(LatLng(p.latitude, p.longitude), 15.2),
+      CameraUpdate.newLatLngZoom(LatLng(p.latitude, p.longitude), 15.5),
     );
   }
 
@@ -323,10 +332,12 @@ class _MapScreenState extends State<MapScreen> {
     final origin = _currentPosition == null
         ? ''
         : '&origin=${_currentPosition!.latitude},${_currentPosition!.longitude}';
-    final uri = Uri.parse('https://www.google.com/maps/dir/?api=1&destination=$destination$origin');
+    final uri = Uri.parse(
+        'https://www.google.com/maps/dir/?api=1&destination=$destination$origin');
     final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
     if (!opened && mounted) {
-      final fallback = await launchUrl(uri, mode: LaunchMode.platformDefault);
+      final fallback =
+          await launchUrl(uri, mode: LaunchMode.platformDefault);
       if (!fallback && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Không thể mở Google Maps.')),
@@ -351,15 +362,9 @@ class _MapScreenState extends State<MapScreen> {
     return null;
   }
 
-  String get _myLocationText {
-    if (_isLocating) return 'Vị trí của tôi hiện tại: Đang xác định...';
-    final me = _currentPosition;
-    if (me == null) return 'Vị trí của tôi hiện tại: Chưa xác định';
-    return 'Vị trí của tôi hiện tại: ${me.latitude.toStringAsFixed(5)}, ${me.longitude.toStringAsFixed(5)}';
-  }
-
   @override
   Widget build(BuildContext context) {
+    const green = Color(0xFF19E35A);
     final center = _currentPosition == null
         ? (widget.initialLatLng ?? _fallbackCenter)
         : LatLng(_currentPosition!.latitude, _currentPosition!.longitude);
@@ -370,27 +375,33 @@ class _MapScreenState extends State<MapScreen> {
         title: Text(widget.title),
         actions: [
           IconButton(
-            tooltip: 'Định vị lại',
+            tooltip: _currentPosition != null ? 'Về vị trí của tôi' : 'Xác định vị trí',
             onPressed: _isLocating ? null : _centerToUserLocation,
             icon: _isLocating
                 ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2.5),
                   )
-                : const Icon(Icons.my_location_rounded),
+                : Icon(
+                    _currentPosition != null
+                        ? Icons.my_location_rounded
+                        : Icons.location_searching_rounded,
+                    color: _currentPosition != null ? green : null,
+                  ),
           ),
         ],
       ),
       body: Stack(
         children: [
+          // ── Map ──────────────────────────────────────────────────────────
           Positioned.fill(
             child: GoogleMap(
               initialCameraPosition: CameraPosition(target: center, zoom: 13.5),
               markers: _buildMarkers(),
-              myLocationEnabled: _currentPosition != null,
+              myLocationEnabled: true,
               myLocationButtonEnabled: false,
-              compassEnabled: false,
+              compassEnabled: true,
               mapToolbarEnabled: false,
               zoomControlsEnabled: false,
               minMaxZoomPreference: const MinMaxZoomPreference(11, 18),
@@ -400,159 +411,215 @@ class _MapScreenState extends State<MapScreen> {
               },
             ),
           ),
+
+          // ── Filter chips ─────────────────────────────────────────────────
           Positioned(
             top: 12,
-            left: 12,
-            right: 12,
+            left: 0,
+            right: 0,
             child: SingleChildScrollView(
               scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 12),
               child: Row(
                 children: [
                   for (final f in _filters) ...[
-                    Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: ChoiceChip(
-                        label: Text(f.label),
-                        selected: _selectedFilter == f.id,
-                        onSelected: (_) => _applyWasteFilter(f.id, animateCamera: true),
-                      ),
+                    _FilterChip(
+                      label: f.label,
+                      selected: _selectedFilter == f.id,
+                      onTap: () => _applyWasteFilter(f.id, animateCamera: true),
                     ),
+                    const SizedBox(width: 8),
                   ],
                 ],
               ),
             ),
           ),
-          Positioned(
-            top: 62,
-            left: 12,
-            right: 12,
-            child: Material(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(12),
-              elevation: 1,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                child: Row(
-                  children: [
-                    const Icon(Icons.my_location_rounded, size: 18, color: Color(0xFF1976D2)),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        _myLocationText,
-                        style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
+
+          // ── Error / permission banner ────────────────────────────────────
           if (_errorMessage != null)
             Positioned(
-              top: 112,
+              top: 62,
               left: 12,
               right: 12,
               child: Material(
                 color: Colors.white,
-                borderRadius: BorderRadius.circular(12),
-                elevation: 2,
+                borderRadius: BorderRadius.circular(14),
+                elevation: 3,
+                shadowColor: Colors.black.withValues(alpha: 0.12),
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                   child: Row(
                     children: [
-                      const Icon(Icons.info_outline, size: 18),
+                      const Icon(Icons.location_off_rounded,
+                          size: 18, color: Colors.orange),
                       const SizedBox(width: 8),
-                      Expanded(child: Text(_errorMessage!, style: const TextStyle(fontSize: 12.5))),
+                      Expanded(
+                          child: Text(_errorMessage!,
+                              style: const TextStyle(
+                                  fontSize: 12.5, fontWeight: FontWeight.w600))),
                       if (_permission == LocationPermission.deniedForever)
-                        TextButton(onPressed: _openPermissionSettings, child: const Text('Mở cài đặt')),
+                        GestureDetector(
+                          onTap: _openPermissionSettings,
+                          child: const Padding(
+                            padding: EdgeInsets.only(left: 8),
+                            child: Text('Cài đặt',
+                                style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w800,
+                                    color: Color(0xFF19E35A))),
+                          ),
+                        ),
                     ],
                   ),
                 ),
               ),
             ),
+
+          // ── "Vị trí của tôi" badge (chỉ hiện khi đang locate hoặc khi có vị trí) ──
+          if (_currentPosition != null)
+            Positioned(
+              bottom: 310,
+              right: 14,
+              child: FloatingActionButton.small(
+                heroTag: 'fab_locate',
+                onPressed: _centerToUserLocation,
+                backgroundColor: Colors.white,
+                foregroundColor: green,
+                elevation: 4,
+                tooltip: 'Về vị trí của tôi',
+                child: const Icon(Icons.my_location_rounded),
+              ),
+            ),
+
+          // ── Bottom sheet ─────────────────────────────────────────────────
           DraggableScrollableSheet(
             initialChildSize: 0.34,
-            minChildSize: 0.24,
-            maxChildSize: 0.72,
+            minChildSize: 0.16,
+            maxChildSize: 0.75,
             builder: (context, scrollController) {
               return Container(
-                decoration: const BoxDecoration(
+                decoration: BoxDecoration(
                   color: Colors.white,
-                  borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+                  borderRadius:
+                      const BorderRadius.vertical(top: Radius.circular(22)),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.10),
+                      blurRadius: 24,
+                      offset: const Offset(0, -4),
+                    ),
+                  ],
                 ),
                 child: ListView(
                   controller: scrollController,
-                  padding: const EdgeInsets.fromLTRB(14, 10, 14, 20),
+                  padding:
+                      const EdgeInsets.fromLTRB(14, 0, 14, 20),
                   children: [
+                    // Drag handle
                     Center(
-                      child: Container(
-                        width: 46,
-                        height: 4,
-                        decoration: BoxDecoration(
-                          color: Colors.black.withValues(alpha: 0.2),
-                          borderRadius: BorderRadius.circular(999),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 10),
+                        child: Container(
+                          width: 44,
+                          height: 4,
+                          decoration: BoxDecoration(
+                            color: Colors.black.withValues(alpha: 0.15),
+                            borderRadius: BorderRadius.circular(999),
+                          ),
                         ),
                       ),
                     ),
-                    const SizedBox(height: 10),
-                    Text(
-                      '${_filtered.length} điểm thu gom • nguồn: ${widget.source}',
-                      style: const TextStyle(fontWeight: FontWeight.w800),
+
+                    // Header
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 36,
+                            height: 36,
+                            decoration: BoxDecoration(
+                              color: green.withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: const Icon(Icons.place_rounded,
+                                color: Color(0xFF19E35A), size: 20),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  '${_filtered.length} điểm thu gom',
+                                  style: const TextStyle(
+                                      fontWeight: FontWeight.w900, fontSize: 15),
+                                ),
+                                Text(
+                                  _currentPosition != null
+                                      ? 'Sắp xếp theo khoảng cách gần nhất'
+                                      : 'Bật GPS để sắp xếp theo khoảng cách',
+                                  style: const TextStyle(
+                                      fontSize: 12,
+                                      color: Color(0xFF6B7280),
+                                      fontWeight: FontWeight.w600),
+                                ),
+                              ],
+                            ),
+                          ),
+                          if (_loading)
+                            const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child:
+                                  CircularProgressIndicator(strokeWidth: 2),
+                            ),
+                        ],
+                      ),
                     ),
-                    const SizedBox(height: 10),
+
                     if (_loading)
                       const Padding(
-                        padding: EdgeInsets.all(20),
+                        padding: EdgeInsets.symmetric(vertical: 24),
                         child: Center(child: CircularProgressIndicator()),
                       )
                     else if (_filtered.isEmpty)
-                      Container(
-                        padding: const EdgeInsets.all(14),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFEAF3ED),
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Text(
-                              'Chưa tìm thấy điểm thu gom phù hợp gần bạn',
-                              style: TextStyle(fontWeight: FontWeight.w800),
-                            ),
-                            const SizedBox(height: 8),
-                            Wrap(
-                              spacing: 8,
-                              children: [
-                                OutlinedButton(
-                                  onPressed: () => _applyWasteFilter('all', animateCamera: true),
-                                  child: const Text('Xem tất cả loại rác'),
-                                ),
-                                OutlinedButton(onPressed: _loadMapFlow, child: const Text('Thử lại')),
-                              ],
-                            ),
-                          ],
-                        ),
+                      _EmptyState(
+                        onShowAll: () =>
+                            _applyWasteFilter('all', animateCamera: true),
+                        onRetry: _loadMapFlow,
                       )
                     else ...[
-                      if (selected != null)
+                      if (selected != null) ...[
                         _DetailCard(
                           point: selected,
-                          distanceLabel: _distanceLabel(selected.distanceMeters),
-                          isRecommended: selected.id == _recommendedPointId,
+                          distanceLabel:
+                              _distanceLabel(selected.distanceMeters),
+                          isRecommended:
+                              selected.id == _recommendedPointId,
                           onDirections: () => _openDirections(selected),
                           onTapPhone: selected.phone == null
                               ? null
                               : () async {
-                                  final uri = Uri.parse('tel:${selected.phone}');
-                                  await launchUrl(uri, mode: LaunchMode.externalApplication);
+                                  final uri =
+                                      Uri.parse('tel:${selected.phone}');
+                                  await launchUrl(uri,
+                                      mode: LaunchMode
+                                          .externalApplication);
                                 },
                         ),
-                      const SizedBox(height: 8),
+                        const SizedBox(height: 10),
+                        const Divider(height: 1),
+                        const SizedBox(height: 6),
+                      ],
                       for (final p in _filtered)
                         _ListItem(
                           point: p,
                           selected: p.id == _selectedPointId,
-                          distanceLabel: _distanceLabel(p.distanceMeters),
+                          recommended: p.id == _recommendedPointId,
+                          distanceLabel:
+                              _distanceLabel(p.distanceMeters),
                           onTap: () {
                             setState(() => _selectedPointId = p.id);
                             _focusOnPoint(p);
@@ -563,6 +630,97 @@ class _MapScreenState extends State<MapScreen> {
                 ),
               );
             },
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ─── Widgets ──────────────────────────────────────────────────────────────────
+
+class _FilterChip extends StatelessWidget {
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _FilterChip(
+      {required this.label, required this.selected, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    const green = Color(0xFF19E35A);
+    return GestureDetector(
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        padding:
+            const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        decoration: BoxDecoration(
+          color: selected ? green : Colors.white,
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(
+            color: selected
+                ? green
+                : Colors.black.withValues(alpha: 0.12),
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: selected ? 0.10 : 0.06),
+              blurRadius: selected ? 8 : 4,
+              offset: const Offset(0, 2),
+            ),
+          ],
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontWeight: FontWeight.w800,
+            fontSize: 12.5,
+            color: selected ? Colors.black87 : const Color(0xFF374151),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _EmptyState extends StatelessWidget {
+  final VoidCallback onShowAll;
+  final VoidCallback onRetry;
+
+  const _EmptyState({required this.onShowAll, required this.onRetry});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: const Color(0xFFEAF3ED),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Không tìm thấy điểm thu gom phù hợp',
+            style: TextStyle(fontWeight: FontWeight.w800),
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            children: [
+              OutlinedButton.icon(
+                onPressed: onShowAll,
+                icon: const Icon(Icons.layers_rounded, size: 16),
+                label: const Text('Xem tất cả'),
+              ),
+              OutlinedButton.icon(
+                onPressed: onRetry,
+                icon: const Icon(Icons.refresh_rounded, size: 16),
+                label: const Text('Thử lại'),
+              ),
+            ],
           ),
         ],
       ),
@@ -620,29 +778,133 @@ class _UiPoint {
 class _ListItem extends StatelessWidget {
   final _UiPoint point;
   final bool selected;
+  final bool recommended;
   final String distanceLabel;
   final VoidCallback onTap;
 
   const _ListItem({
     required this.point,
     required this.selected,
+    required this.recommended,
     required this.distanceLabel,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      margin: const EdgeInsets.only(bottom: 8),
-      color: selected ? const Color(0xFFEAF3ED) : null,
-      child: ListTile(
-        onTap: onTap,
-        title: Text(point.name, style: const TextStyle(fontWeight: FontWeight.w800)),
-        subtitle: Text('${point.address}\nNhận: ${point.supportedWasteTypes.join(', ')}'),
-        isThreeLine: true,
-        trailing: Text(distanceLabel, style: const TextStyle(fontWeight: FontWeight.w700)),
+    const green = Color(0xFF19E35A);
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 8),
+        padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+        decoration: BoxDecoration(
+          color: selected ? const Color(0xFFEAF3ED) : Colors.white,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: selected
+                ? green.withValues(alpha: 0.6)
+                : Colors.black.withValues(alpha: 0.07),
+            width: selected ? 1.5 : 1,
+          ),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 38,
+              height: 38,
+              decoration: BoxDecoration(
+                color: selected
+                    ? green.withValues(alpha: 0.18)
+                    : const Color(0xFFF3F4F6),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Icon(
+                _iconForWasteTypes(point.supportedWasteTypes),
+                size: 20,
+                color: selected ? green : const Color(0xFF6B7280),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          point.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                              fontWeight: FontWeight.w800, fontSize: 13.5),
+                        ),
+                      ),
+                      if (recommended) ...[
+                        const SizedBox(width: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 7, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: green.withValues(alpha: 0.15),
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: const Text('Gần nhất',
+                              style: TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w800,
+                                  color: Color(0xFF15A847))),
+                        ),
+                      ],
+                    ],
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    point.address,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                        fontSize: 11.5,
+                        color: Color(0xFF6B7280),
+                        fontWeight: FontWeight.w600),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(
+                  distanceLabel,
+                  style: TextStyle(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 13,
+                      color: selected ? green : Colors.black87),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  point.hours,
+                  style: const TextStyle(
+                      fontSize: 10,
+                      color: Color(0xFF9CA3AF),
+                      fontWeight: FontWeight.w600),
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
+  }
+
+  static IconData _iconForWasteTypes(List<String> types) {
+    if (types.contains('hazardous')) return Icons.warning_amber_rounded;
+    if (types.contains('battery_electronic')) return Icons.battery_charging_full_rounded;
+    if (types.contains('organic')) return Icons.eco_rounded;
+    if (types.contains('recyclable')) return Icons.recycling_rounded;
+    return Icons.place_rounded;
   }
 }
 
@@ -663,11 +925,13 @@ class _DetailCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    const green = Color(0xFF19E35A);
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: const Color(0xFFEAF3ED),
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: green.withValues(alpha: 0.30)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -675,41 +939,109 @@ class _DetailCard extends StatelessWidget {
           Row(
             children: [
               Expanded(
-                child: Text(point.name, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
+                child: Text(point.name,
+                    style: const TextStyle(
+                        fontWeight: FontWeight.w900, fontSize: 16)),
               ),
-              if (isRecommended)
+              if (isRecommended) ...[
+                const SizedBox(width: 8),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                   decoration: BoxDecoration(
-                    color: const Color(0xFF19E35A).withValues(alpha: 0.22),
+                    color: green.withValues(alpha: 0.20),
                     borderRadius: BorderRadius.circular(999),
                   ),
-                  child: const Text('Gần nhất', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
+                  child: const Text('📍 Gần nhất',
+                      style: TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 12,
+                          color: Color(0xFF15A847))),
                 ),
+              ],
             ],
           ),
           const SizedBox(height: 6),
-          Text('$distanceLabel • ${point.hours}'),
+          Row(
+            children: [
+              const Icon(Icons.access_time_rounded,
+                  size: 14, color: Color(0xFF6B7280)),
+              const SizedBox(width: 4),
+              Text(point.hours,
+                  style: const TextStyle(
+                      fontSize: 12.5,
+                      color: Color(0xFF6B7280),
+                      fontWeight: FontWeight.w600)),
+              const SizedBox(width: 12),
+              const Icon(Icons.straighten_rounded,
+                  size: 14, color: Color(0xFF6B7280)),
+              const SizedBox(width: 4),
+              Text(distanceLabel,
+                  style: const TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      color: Color(0xFF374151))),
+            ],
+          ),
           const SizedBox(height: 4),
-          Text(point.address, style: const TextStyle(fontWeight: FontWeight.w600)),
+          Row(
+            children: [
+              const Icon(Icons.location_on_rounded,
+                  size: 14, color: Color(0xFF6B7280)),
+              const SizedBox(width: 4),
+              Expanded(
+                child: Text(point.address,
+                    style: const TextStyle(
+                        fontSize: 12.5, fontWeight: FontWeight.w600)),
+              ),
+            ],
+          ),
           const SizedBox(height: 4),
-          Text('Nhận: ${point.supportedWasteTypes.join(', ')}'),
-          const SizedBox(height: 10),
+          Row(
+            children: [
+              const Icon(Icons.recycling_rounded,
+                  size: 14, color: Color(0xFF6B7280)),
+              const SizedBox(width: 4),
+              Expanded(
+                child: Text(
+                  point.supportedWasteTypes.join(' • '),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                      fontSize: 12, color: Color(0xFF6B7280), fontWeight: FontWeight.w600),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
           Row(
             children: [
               Expanded(
                 child: ElevatedButton.icon(
                   onPressed: onDirections,
-                  icon: const Icon(Icons.directions_rounded),
-                  label: const Text('Chỉ đường'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: green,
+                    foregroundColor: Colors.black87,
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12)),
+                  ),
+                  icon: const Icon(Icons.directions_rounded, size: 18),
+                  label: const Text('Chỉ đường',
+                      style: TextStyle(fontWeight: FontWeight.w800)),
                 ),
               ),
               if (onTapPhone != null) ...[
                 const SizedBox(width: 8),
                 OutlinedButton.icon(
                   onPressed: onTapPhone,
-                  icon: const Icon(Icons.call),
-                  label: const Text('Gọi'),
+                  style: OutlinedButton.styleFrom(
+                    side: BorderSide(color: green.withValues(alpha: 0.5)),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12)),
+                  ),
+                  icon: const Icon(Icons.call_rounded, size: 18),
+                  label: const Text('Gọi',
+                      style: TextStyle(fontWeight: FontWeight.w800)),
                 ),
               ],
             ],

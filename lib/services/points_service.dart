@@ -173,6 +173,25 @@ class PointsService {
     return (points, nextTotal);
   }
 
+  /// Sync totalPoints from Firestore → local SharedPreferences.
+  /// Called after login or on startup so local cache reflects server state.
+  Future<void> syncFromFirestore() async {
+    try {
+      final uid = await RewardsFirestoreService.instance.currentUid();
+      if (uid == null || uid.isEmpty) return;
+      final summary = await RewardsFirestoreService.instance.getUserSummary(uid);
+      if (summary.totalPoints <= 0) return;
+      final prefs = await SharedPreferences.getInstance();
+      final local = prefs.getInt(_kTotalPoints) ?? 0;
+      // Take the higher value — local might have offline activity not yet synced.
+      if (summary.totalPoints > local) {
+        await prefs.setInt(_kTotalPoints, summary.totalPoints);
+      }
+    } catch (_) {
+      // Best-effort; never block the login flow.
+    }
+  }
+
   /// Add points from an external flow (e.g. mission claim from Firestore)
   /// and persist to local history so Home/Profile stay in sync.
   Future<(int awarded, int total)> addExternalReward({

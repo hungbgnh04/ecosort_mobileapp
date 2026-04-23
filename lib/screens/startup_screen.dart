@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../ml/garbage_classifier.dart';
 import '../services/google_account_service.dart';
+import '../services/points_service.dart';
 import '../services/user_profile_service.dart';
 import 'login_screen.dart';
 import 'dart:ui';
@@ -60,6 +61,11 @@ class _StartupScreenState extends State<StartupScreen>
       }
       final refreshedProfile = await UserProfileService.instance.getProfile();
       isLoggedIn = refreshedProfile.isGoogleLinked;
+
+      // Sync Firestore points to local cache when already logged in (e.g. app restart).
+      if (isLoggedIn) {
+        await PointsService.instance.syncFromFirestore();
+      }
     } catch (e) {
       _error = e;
       isLoggedIn = false;

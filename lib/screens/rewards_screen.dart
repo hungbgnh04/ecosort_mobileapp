@@ -263,15 +263,13 @@ class _RewardsScreenState extends State<RewardsScreen> {
 
   Widget _buildRankingTab() {
     const cardBg = Color(0xFFEAF3ED);
-    final top3 = _ranking.take(3).toList();
-    final others = _ranking.length > 3 ? _ranking.sublist(3) : <RankingUser>[];
     final myIndex = _uid == null ? -1 : _ranking.indexWhere((x) => x.uid == _uid);
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(18, 14, 18, 24),
       children: [
         Container(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(18),
             gradient: const LinearGradient(colors: [Color(0xFFEAF3ED), Color(0xFFEAF6FF)]),
@@ -295,72 +293,46 @@ class _RewardsScreenState extends State<RewardsScreen> {
           ],
         ),
         const SizedBox(height: 12),
-        if (top3.isNotEmpty)
-          Row(
-            children: [
-              for (int i = 0; i < top3.length; i++)
-                Expanded(
-                  child: Container(
-                    margin: const EdgeInsets.symmetric(horizontal: 4),
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(color: cardBg, borderRadius: BorderRadius.circular(16)),
-                    child: Column(
-                      children: [
-                        CircleAvatar(
-                          radius: i == 0 ? 26 : 22,
-                          backgroundImage: (top3[i].photoUrl != null && top3[i].photoUrl!.isNotEmpty)
-                              ? NetworkImage(top3[i].photoUrl!)
-                              : null,
-                          child: (top3[i].photoUrl == null || top3[i].photoUrl!.isEmpty)
-                              ? Text(top3[i].displayName.isEmpty ? '?' : top3[i].displayName[0])
-                              : null,
-                        ),
-                        const SizedBox(height: 8),
-                        Text('#${i + 1}', style: const TextStyle(fontWeight: FontWeight.w900)),
-                        Text(top3[i].displayName, maxLines: 1, overflow: TextOverflow.ellipsis),
-                        Text('${_scoreFor(top3[i])} điểm', style: const TextStyle(fontWeight: FontWeight.w800)),
-                      ],
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        const SizedBox(height: 10),
-        for (int i = 0; i < others.length; i++)
+        if (_ranking.isEmpty)
           Container(
-            margin: const EdgeInsets.only(bottom: 8),
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(color: cardBg, borderRadius: BorderRadius.circular(14)),
+            child: const Text('Chưa có dữ liệu xếp hạng.'),
+          )
+        else
+          for (int i = 0; i < _ranking.length; i++) ...[
+            _RankingListItem(
+              user: _ranking[i],
+              rank: i + 1,
+              score: _scoreFor(_ranking[i]),
+              isMe: _ranking[i].uid == _uid,
+            ),
+            const SizedBox(height: 8),
+          ],
+        if (myIndex == -1 && _uid != null) ...[
+          const SizedBox(height: 4),
+          Container(
+            padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
-              color: others[i].uid == _uid ? cardBg : Colors.white,
+              color: cardBg,
               borderRadius: BorderRadius.circular(14),
-              border: Border.all(
-                color: others[i].uid == _uid ? const Color(0xFF19E35A) : Colors.black.withValues(alpha: 0.08),
-              ),
+              border: Border.all(color: const Color(0xFF19E35A)),
             ),
             child: Row(
               children: [
-                SizedBox(width: 34, child: Text('#${i + 4}', style: const TextStyle(fontWeight: FontWeight.w800))),
-                CircleAvatar(
-                  backgroundImage: (others[i].photoUrl != null && others[i].photoUrl!.isNotEmpty)
-                      ? NetworkImage(others[i].photoUrl!)
-                      : null,
-                  child: (others[i].photoUrl == null || others[i].photoUrl!.isEmpty)
-                      ? Text(others[i].displayName.isEmpty ? '?' : others[i].displayName[0])
-                      : null,
-                ),
+                const Icon(Icons.person_rounded, color: Color(0xFF19E35A)),
                 const SizedBox(width: 10),
-                Expanded(child: Text(others[i].displayName, style: const TextStyle(fontWeight: FontWeight.w700))),
-                Text('${_scoreFor(others[i])}', style: const TextStyle(fontWeight: FontWeight.w900)),
+                Expanded(
+                  child: Text(
+                    'Bạn chưa xuất hiện trong top này • ${_rangeLabel()}',
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                ),
+                Text('${_summary.totalPoints} điểm', style: const TextStyle(fontWeight: FontWeight.w900)),
               ],
             ),
           ),
-        if (myIndex == -1 && _uid != null)
-          Container(
-            margin: const EdgeInsets.only(top: 10),
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(color: cardBg, borderRadius: BorderRadius.circular(14)),
-            child: Text('Hạng của bạn • ${_rangeLabel()} • ${_summary.totalPoints} điểm', style: const TextStyle(fontWeight: FontWeight.w800)),
-          ),
+        ],
       ],
     );
   }
@@ -522,6 +494,122 @@ class _MissionCard extends StatelessWidget {
   }
 }
 
+class _RankingListItem extends StatelessWidget {
+  final RankingUser user;
+  final int rank;
+  final int score;
+  final bool isMe;
+
+  const _RankingListItem({
+    required this.user,
+    required this.rank,
+    required this.score,
+    required this.isMe,
+  });
+
+  static const _medals = ['🥇', '🥈', '🥉'];
+  static const _medalColors = [
+    Color(0xFFFFD700),
+    Color(0xFFB0B8C1),
+    Color(0xFFCD7F32),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    const green = Color(0xFF19E35A);
+    final isTop3 = rank <= 3;
+    final medalColor = isTop3 ? _medalColors[rank - 1] : null;
+    final bg = isMe
+        ? const Color(0xFFEAF3ED)
+        : isTop3
+            ? Colors.white
+            : Colors.white;
+    final borderColor = isMe
+        ? green
+        : isTop3
+            ? (medalColor ?? Colors.black).withValues(alpha: 0.30)
+            : Colors.black.withValues(alpha: 0.07);
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: borderColor, width: isTop3 || isMe ? 1.5 : 1),
+        boxShadow: isTop3
+            ? [
+                BoxShadow(
+                  color: (medalColor ?? Colors.grey).withValues(alpha: 0.14),
+                  blurRadius: 10,
+                  offset: const Offset(0, 4),
+                ),
+              ]
+            : null,
+      ),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 38,
+            child: isTop3
+                ? Text(_medals[rank - 1], style: const TextStyle(fontSize: 24), textAlign: TextAlign.center)
+                : Text(
+                    '#$rank',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13, color: Color(0xFF9CA3AF)),
+                  ),
+          ),
+          const SizedBox(width: 10),
+          CircleAvatar(
+            radius: isTop3 ? 22 : 18,
+            backgroundColor: const Color(0xFFEAF3ED),
+            backgroundImage: (user.photoUrl != null && user.photoUrl!.isNotEmpty)
+                ? NetworkImage(user.photoUrl!)
+                : null,
+            child: (user.photoUrl == null || user.photoUrl!.isEmpty)
+                ? Text(
+                    user.displayName.isEmpty ? '?' : user.displayName[0].toUpperCase(),
+                    style: TextStyle(fontWeight: FontWeight.w900, fontSize: isTop3 ? 15 : 13),
+                  )
+                : null,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  user.displayName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: isTop3 ? 15 : 14),
+                ),
+                if (isMe)
+                  const Text('Bạn', style: TextStyle(fontSize: 11, color: green, fontWeight: FontWeight.w700)),
+              ],
+            ),
+          ),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                '$score',
+                style: TextStyle(
+                  fontWeight: FontWeight.w900,
+                  fontSize: isTop3 ? 17 : 15,
+                  color: medalColor ?? Colors.black87,
+                ),
+              ),
+              const Text('điểm', style: TextStyle(fontSize: 11, color: Color(0xFF9CA3AF))),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _Card extends StatelessWidget {
   final Color bg;
   final IconData icon;
@@ -541,29 +629,33 @@ class _Card extends StatelessWidget {
   Widget build(BuildContext context) {
     const green = Color(0xFF19E35A);
     return Container(
-      height: 92,
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+      padding: const EdgeInsets.fromLTRB(14, 16, 14, 16),
       decoration: BoxDecoration(
         color: bg,
         borderRadius: BorderRadius.circular(20),
       ),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           Container(
-            width: 44,
-            height: 44,
+            width: 40,
+            height: 40,
             decoration: BoxDecoration(color: green.withValues(alpha: 0.18), shape: BoxShape.circle),
-            child: Icon(icon, color: green),
+            child: Icon(icon, color: green, size: 20),
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: 10),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.center,
+              mainAxisSize: MainAxisSize.min,
               children: [
-                Text(title, style: const TextStyle(fontWeight: FontWeight.w800)),
-                const SizedBox(height: 4),
-                Text('$value $suffix', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
+                Text(title, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Color(0xFF6B7280))),
+                const SizedBox(height: 3),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text('$value $suffix', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900)),
+                ),
               ],
             ),
           ),

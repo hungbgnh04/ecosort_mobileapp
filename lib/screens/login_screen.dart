@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 import '../services/google_account_service.dart';
+import '../services/points_service.dart';
 import '../services/user_profile_service.dart';
 import 'root_shell.dart';
 
@@ -34,6 +35,9 @@ class _LoginScreenState extends State<LoginScreen> {
         email: user.email,
         photoUrl: user.photoUrl,
       );
+
+      // Sync points from Firestore so local cache is up-to-date after login.
+      await PointsService.instance.syncFromFirestore();
 
       if (!mounted) return;
       Navigator.of(context).pushAndRemoveUntil(

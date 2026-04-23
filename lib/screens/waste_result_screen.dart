@@ -2,7 +2,9 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
+import '../data/dropoff_points_hanoi.dart';
 import '../data/waste_knowledge.dart';
 import '../data/waste_guides.dart';
 import '../ml/garbage_classifier.dart';
@@ -45,24 +47,84 @@ class WasteResultScreen extends StatefulWidget {
 }
 
 class _WasteResultScreenState extends State<WasteResultScreen> {
-  static const double _threshold = 0.70; // theo kế hoạch: Confidence >70% mới chốt
-
-  // Demo điểm thu gom (bạn có thể thay bằng data thật hoặc tìm điểm gần nhất theo GPS sau này).
-  static const String _dropoffName = 'Điểm thu gom ReShare – 199 Đại La';
-  static const String _dropoffAddress = '199 Đại La, Hai Bà Trưng, Hà Nội';
-  static const double _dropoffLat = 21.0039;
-  static const double _dropoffLng = 105.8469;
+  static const double _threshold = 0.70;
 
   late String _finalKey;
   late String _finalLabel;
   bool _userCorrected = false;
   bool _wrongLabelTracked = false;
 
+  // Dynamic nearest dropoff — resolved async after init.
+  DropoffPoint? _nearestPoint;
+  double _nearestDistMeters = 0;
+  bool _loadingDropoff = true;
+
   @override
   void initState() {
     super.initState();
     _finalKey = widget.predictedKey;
     _finalLabel = widget.predictedLabel;
+    _loadNearestDropoff();
+  }
+
+  Future<void> _loadNearestDropoff() async {
+    try {
+      final wasteFilter = _mapWasteKeyToFilter(_finalKey);
+
+      // Filter points that accept this waste type. Fall back to all if none match.
+      var candidates = hanoiDropoffPoints
+          .where((p) => p.supportedWasteTypes.contains(wasteFilter))
+          .toList();
+      if (candidates.isEmpty) candidates = List.of(hanoiDropoffPoints);
+
+      // Get GPS (non-blocking: use last-known if current isn't available quickly).
+      Position? pos;
+      try {
+        final perm = await Geolocator.checkPermission();
+        if (perm == LocationPermission.always ||
+            perm == LocationPermission.whileInUse) {
+          pos = await Geolocator.getCurrentPosition(
+                  desiredAccuracy: LocationAccuracy.low)
+              .timeout(const Duration(seconds: 5));
+        } else {
+          pos = await Geolocator.getLastKnownPosition();
+        }
+      } catch (_) {
+        pos = await Geolocator.getLastKnownPosition();
+      }
+
+      DropoffPoint nearest;
+      double distMeters = 0;
+
+      if (pos != null) {
+        final withDist = candidates.map((p) {
+          final d = Geolocator.distanceBetween(
+              pos!.latitude, pos.longitude, p.latitude, p.longitude);
+          return MapEntry(p, d);
+        }).toList()
+          ..sort((a, b) => a.value.compareTo(b.value));
+        nearest = withDist.first.key;
+        distMeters = withDist.first.value;
+      } else {
+        nearest = candidates.first;
+      }
+
+      if (!mounted) return;
+      setState(() {
+        _nearestPoint = nearest;
+        _nearestDistMeters = distMeters;
+        _loadingDropoff = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _loadingDropoff = false);
+    }
+  }
+
+  // Call this when _finalKey changes (user corrects label).
+  void _refreshDropoff() {
+    setState(() => _loadingDropoff = true);
+    _loadNearestDropoff();
   }
 
   Future<void> _openGuideSteps(BuildContext context, String key) async {
@@ -107,6 +169,7 @@ class _WasteResultScreenState extends State<WasteResultScreen> {
 
   Future<void> _openDropoffOnMaps() async {
     final initialWasteType = _mapWasteKeyToFilter(_finalKey);
+    final p = _nearestPoint;
     await Navigator.push(
       context,
       MaterialPageRoute(
@@ -115,7 +178,7 @@ class _WasteResultScreenState extends State<WasteResultScreen> {
           source: 'result',
           scanId: _finalKey,
           initialWasteType: initialWasteType,
-          initialLatLng: const LatLng(_dropoffLat, _dropoffLng),
+          initialLatLng: p != null ? LatLng(p.latitude, p.longitude) : null,
           highlightNearest: true,
           autoOpenNearestIfSingleResult: true,
         ),
@@ -263,6 +326,7 @@ class _WasteResultScreenState extends State<WasteResultScreen> {
                               _userCorrected = true;
                             });
                             _trackWrongLabelFeedback();
+                            _refreshDropoff();
                           },
                           style: OutlinedButton.styleFrom(
                             foregroundColor: isDark ? Colors.white : Colors.black,
@@ -353,54 +417,17 @@ class _WasteResultScreenState extends State<WasteResultScreen> {
 
             const SizedBox(height: 8),
 
-            // Gợi ý điểm thu gom (nhấn để mở Maps)
-            Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: surface,
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(color: border),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: isDark ? 0.18 : 0.06),
-                    blurRadius: 18,
-                    offset: const Offset(0, 10),
-                  ),
-                ],
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Icon(Icons.place_rounded, color: primary),
-                      const SizedBox(width: 10),
-                      const Expanded(
-                        child: Text('Điểm thu gom gần bạn', style: TextStyle(fontWeight: FontWeight.w900)),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  Text(_dropoffName, style: const TextStyle(fontWeight: FontWeight.w900)),
-                  const SizedBox(height: 4),
-                  Text(
-                    _dropoffAddress,
-                    style: TextStyle(
-                      color: isDark ? Colors.white70 : Colors.black.withValues(alpha: 0.75),
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  SizedBox(
-                    width: double.infinity,
-                    child: OutlinedButton.icon(
-                      onPressed: _openDropoffOnMaps,
-                      icon: const Icon(Icons.directions_rounded),
-                      label: const Text('Mở bản đồ chỉ đường', style: TextStyle(fontWeight: FontWeight.w800)),
-                    ),
-                  ),
-                ],
-              ),
+            // Gợi ý điểm thu gom — dynamic, filtered by waste type
+            _DropoffCard(
+              loading: _loadingDropoff,
+              point: _nearestPoint,
+              distanceMeters: _nearestDistMeters,
+              wasteFilter: _mapWasteKeyToFilter(_finalKey),
+              isDark: isDark,
+              surface: surface,
+              border: border,
+              primary: primary,
+              onOpenMap: _openDropoffOnMaps,
             ),
 
             SizedBox(
@@ -456,6 +483,175 @@ class _WasteResultScreenState extends State<WasteResultScreen> {
       height: 280,
       width: double.infinity,
       fit: BoxFit.cover,
+    );
+  }
+}
+
+class _DropoffCard extends StatelessWidget {
+  final bool loading;
+  final DropoffPoint? point;
+  final double distanceMeters;
+  final String wasteFilter;
+  final bool isDark;
+  final Color surface;
+  final Color border;
+  final Color primary;
+  final VoidCallback onOpenMap;
+
+  const _DropoffCard({
+    required this.loading,
+    required this.point,
+    required this.distanceMeters,
+    required this.wasteFilter,
+    required this.isDark,
+    required this.surface,
+    required this.border,
+    required this.primary,
+    required this.onOpenMap,
+  });
+
+  String _distLabel() {
+    if (distanceMeters <= 0) return '';
+    if (distanceMeters < 1000) return '${distanceMeters.round()} m';
+    return '${(distanceMeters / 1000).toStringAsFixed(1)} km';
+  }
+
+  String _wasteLabel() {
+    switch (wasteFilter) {
+      case 'hazardous': return 'Rác nguy hại';
+      case 'organic': return 'Rác hữu cơ';
+      case 'battery_electronic': return 'Pin / điện tử';
+      default: return 'Rác tái chế';
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final subText = isDark ? Colors.white70 : Colors.black.withValues(alpha: 0.70);
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: surface,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: border),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: isDark ? 0.18 : 0.06),
+            blurRadius: 18,
+            offset: const Offset(0, 10),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.place_rounded, color: primary),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'Điểm thu gom gần bạn',
+                  style: const TextStyle(fontWeight: FontWeight.w900),
+                ),
+              ),
+              // Badge loại rác đang lọc
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: primary.withValues(alpha: 0.15),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  _wasteLabel(),
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                    color: isDark ? primary : const Color(0xFF15A847),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+
+          if (loading) ...[
+            Row(
+              children: [
+                const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2)),
+                const SizedBox(width: 10),
+                Text('Đang tìm điểm gần nhất…', style: TextStyle(color: subText, fontWeight: FontWeight.w600)),
+              ],
+            ),
+          ] else if (point == null) ...[
+            Text('Không tìm thấy điểm thu gom phù hợp.', style: TextStyle(color: subText, fontWeight: FontWeight.w600)),
+          ] else ...[
+            Text(point!.name, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14)),
+            const SizedBox(height: 4),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(Icons.location_on_outlined, size: 14, color: subText),
+                const SizedBox(width: 4),
+                Expanded(
+                  child: Text(
+                    point!.address,
+                    style: TextStyle(color: subText, fontWeight: FontWeight.w600),
+                  ),
+                ),
+              ],
+            ),
+            if (_distLabel().isNotEmpty) ...[
+              const SizedBox(height: 4),
+              Row(
+                children: [
+                  Icon(Icons.straighten_rounded, size: 14, color: subText),
+                  const SizedBox(width: 4),
+                  Text(_distLabel(),
+                      style: TextStyle(fontWeight: FontWeight.w700, color: subText)),
+                  const SizedBox(width: 12),
+                  Icon(Icons.access_time_rounded, size: 14, color: subText),
+                  const SizedBox(width: 4),
+                  Expanded(
+                    child: Text(
+                      point!.hours,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12, color: subText),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+            const SizedBox(height: 4),
+            Row(
+              children: [
+                Icon(Icons.recycling_rounded, size: 14, color: subText),
+                const SizedBox(width: 4),
+                Expanded(
+                  child: Text(
+                    point!.acceptsNote,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 11.5, color: subText, fontWeight: FontWeight.w600),
+                  ),
+                ),
+              ],
+            ),
+          ],
+
+          const SizedBox(height: 12),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: onOpenMap,
+              icon: const Icon(Icons.map_rounded),
+              label: const Text('Xem bản đồ & chỉ đường', style: TextStyle(fontWeight: FontWeight.w800)),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
