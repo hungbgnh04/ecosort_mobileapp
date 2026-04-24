@@ -13,6 +13,7 @@ import '../services/rewards_firestore_service.dart';
 
 import '../widgets/guide_steps_modal.dart';
 import 'map_screen.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 /// Kết quả phân loại + hướng dẫn xử lý.
 ///
@@ -58,6 +59,7 @@ class _WasteResultScreenState extends State<WasteResultScreen> {
   DropoffPoint? _nearestPoint;
   double _nearestDistMeters = 0;
   bool _loadingDropoff = true;
+  Position? _userPosition;
 
   @override
   void initState() {
@@ -113,6 +115,7 @@ class _WasteResultScreenState extends State<WasteResultScreen> {
       setState(() {
         _nearestPoint = nearest;
         _nearestDistMeters = distMeters;
+        _userPosition = pos;
         _loadingDropoff = false;
       });
     } catch (_) {
@@ -417,18 +420,21 @@ class _WasteResultScreenState extends State<WasteResultScreen> {
 
             const SizedBox(height: 8),
 
-            // Gợi ý điểm thu gom — dynamic, filtered by waste type
-            _DropoffCard(
+            // Điểm thu gom gần nhất — mini map preview
+            _MiniMapDropoffCard(
               loading: _loadingDropoff,
               point: _nearestPoint,
               distanceMeters: _nearestDistMeters,
+              userPosition: _userPosition,
               wasteFilter: _mapWasteKeyToFilter(_finalKey),
               isDark: isDark,
               surface: surface,
               border: border,
               primary: primary,
-              onOpenMap: _openDropoffOnMaps,
+              onOpenFullMap: _openDropoffOnMaps,
             ),
+
+            const SizedBox(height: 16),
 
             SizedBox(
               width: double.infinity,
@@ -487,37 +493,102 @@ class _WasteResultScreenState extends State<WasteResultScreen> {
   }
 }
 
-class _DropoffCard extends StatelessWidget {
+class _MiniMapDropoffCard extends StatefulWidget {
   final bool loading;
   final DropoffPoint? point;
   final double distanceMeters;
+  final Position? userPosition;
   final String wasteFilter;
   final bool isDark;
   final Color surface;
   final Color border;
   final Color primary;
-  final VoidCallback onOpenMap;
+  final VoidCallback onOpenFullMap;
 
-  const _DropoffCard({
+  const _MiniMapDropoffCard({
     required this.loading,
     required this.point,
     required this.distanceMeters,
+    required this.userPosition,
     required this.wasteFilter,
     required this.isDark,
     required this.surface,
     required this.border,
     required this.primary,
-    required this.onOpenMap,
+    required this.onOpenFullMap,
   });
 
+  @override
+  State<_MiniMapDropoffCard> createState() => _MiniMapDropoffCardState();
+}
+
+class _MiniMapDropoffCardState extends State<_MiniMapDropoffCard> {
+  GoogleMapController? _mapController;
+  static const LatLng _fallbackCenter = LatLng(21.0285, 105.8542);
+
+  LatLng get _center {
+    final p = widget.point;
+    if (p != null) return LatLng(p.latitude, p.longitude);
+    final u = widget.userPosition;
+    if (u != null) return LatLng(u.latitude, u.longitude);
+    return _fallbackCenter;
+  }
+
+  Set<Marker> get _markers {
+    final p = widget.point;
+    if (p == null) return const {};
+    return {
+      Marker(
+        markerId: const MarkerId('nearest'),
+        position: LatLng(p.latitude, p.longitude),
+        icon: BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueViolet),
+        infoWindow: InfoWindow(title: p.name, snippet: _distLabel()),
+      ),
+    };
+  }
+
+  @override
+  void didUpdateWidget(covariant _MiniMapDropoffCard old) {
+    super.didUpdateWidget(old);
+    if (old.point != widget.point && widget.point != null) {
+      _mapController?.animateCamera(
+        CameraUpdate.newLatLngZoom(
+          LatLng(widget.point!.latitude, widget.point!.longitude),
+          15.5,
+        ),
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _mapController?.dispose();
+    super.dispose();
+  }
+
+  Future<void> _openGoogleMaps() async {
+    final p = widget.point;
+    if (p == null) return;
+    final u = widget.userPosition;
+    final origin = u != null ? '&origin=${u.latitude},${u.longitude}' : '';
+    final uri = Uri.parse(
+      'https://www.google.com/maps/dir/?api=1&destination=${p.latitude},${p.longitude}$origin',
+    );
+    final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    if (!opened && mounted) {
+      await launchUrl(uri, mode: LaunchMode.platformDefault);
+    }
+  }
+
   String _distLabel() {
-    if (distanceMeters <= 0) return '';
-    if (distanceMeters < 1000) return '${distanceMeters.round()} m';
-    return '${(distanceMeters / 1000).toStringAsFixed(1)} km';
+    final d = widget.distanceMeters;
+    if (d <= 0) return '';
+    if (d < 1000) return '${d.round()} m';
+    return '${(d / 1000).toStringAsFixed(1)} km';
   }
 
   String _wasteLabel() {
-    switch (wasteFilter) {
+    switch (widget.wasteFilter) {
       case 'hazardous': return 'Rác nguy hại';
       case 'organic': return 'Rác hữu cơ';
       case 'battery_electronic': return 'Pin / điện tử';
@@ -527,129 +598,344 @@ class _DropoffCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final subText = isDark ? Colors.white70 : Colors.black.withValues(alpha: 0.70);
+    final subText = widget.isDark
+        ? Colors.white70
+        : Colors.black.withValues(alpha: 0.68);
+    final p = widget.point;
 
     return Container(
-      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: surface,
+        color: widget.surface,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: border),
+        border: Border.all(color: widget.border),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: isDark ? 0.18 : 0.06),
+            color: Colors.black.withValues(alpha: widget.isDark ? 0.18 : 0.06),
             blurRadius: 18,
             offset: const Offset(0, 10),
           ),
         ],
       ),
+      clipBehavior: Clip.antiAlias,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Icon(Icons.place_rounded, color: primary),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  'Điểm thu gom gần bạn',
-                  style: const TextStyle(fontWeight: FontWeight.w900),
-                ),
-              ),
-              // Badge loại rác đang lọc
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: primary.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Text(
-                  _wasteLabel(),
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w800,
-                    color: isDark ? primary : const Color(0xFF2D1676),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-
-          if (loading) ...[
-            Row(
+          // ── Header ──────────────────────────────────────────────────────
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 14, 14, 10),
+            child: Row(
               children: [
-                const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2)),
-                const SizedBox(width: 10),
-                Text('Đang tìm điểm gần nhất…', style: TextStyle(color: subText, fontWeight: FontWeight.w600)),
-              ],
-            ),
-          ] else if (point == null) ...[
-            Text('Không tìm thấy điểm thu gom phù hợp.', style: TextStyle(color: subText, fontWeight: FontWeight.w600)),
-          ] else ...[
-            Text(point!.name, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14)),
-            const SizedBox(height: 4),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(Icons.location_on_outlined, size: 14, color: subText),
-                const SizedBox(width: 4),
-                Expanded(
+                Icon(Icons.place_rounded, color: widget.primary, size: 20),
+                const SizedBox(width: 8),
+                const Expanded(
                   child: Text(
-                    point!.address,
-                    style: TextStyle(color: subText, fontWeight: FontWeight.w600),
+                    'Điểm thu gom gần bạn',
+                    style: TextStyle(fontWeight: FontWeight.w900, fontSize: 15),
+                  ),
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: widget.primary.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    _wasteLabel(),
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                      color: Color(0xFF2D1676),
+                    ),
                   ),
                 ),
               ],
             ),
-            if (_distLabel().isNotEmpty) ...[
-              const SizedBox(height: 4),
-              Row(
+          ),
+
+          // ── Loading / Empty / Mini Map ───────────────────────────────────
+          if (widget.loading)
+            Container(
+              height: 170,
+              margin: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+              decoration: BoxDecoration(
+                color: widget.isDark
+                    ? Colors.white.withValues(alpha: 0.05)
+                    : const Color(0xFFF0EFF6),
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Icon(Icons.straighten_rounded, size: 14, color: subText),
-                  const SizedBox(width: 4),
-                  Text(_distLabel(),
-                      style: TextStyle(fontWeight: FontWeight.w700, color: subText)),
-                  const SizedBox(width: 12),
-                  Icon(Icons.access_time_rounded, size: 14, color: subText),
-                  const SizedBox(width: 4),
-                  Expanded(
-                    child: Text(
-                      point!.hours,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12, color: subText),
+                  const SizedBox(
+                    width: 22,
+                    height: 22,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    'Đang tìm điểm gần nhất…',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: subText,
                     ),
                   ),
                 ],
               ),
-            ],
-            const SizedBox(height: 4),
-            Row(
-              children: [
-                Icon(Icons.recycling_rounded, size: 14, color: subText),
-                const SizedBox(width: 4),
-                Expanded(
-                  child: Text(
-                    point!.acceptsNote,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 11.5, color: subText, fontWeight: FontWeight.w600),
+            )
+          else if (p == null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+              child: Text(
+                'Không tìm thấy điểm thu gom phù hợp.',
+                style: TextStyle(color: subText, fontWeight: FontWeight.w600),
+              ),
+            )
+          else ...[
+            // ── Mini Map ─────────────────────────────────────────────────
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(14),
+                child: SizedBox(
+                  height: 178,
+                  child: Stack(
+                    children: [
+                      GoogleMap(
+                        initialCameraPosition: CameraPosition(
+                          target: _center,
+                          zoom: 15.5,
+                        ),
+                        markers: _markers,
+                        myLocationEnabled: widget.userPosition != null,
+                        myLocationButtonEnabled: false,
+                        compassEnabled: false,
+                        mapToolbarEnabled: false,
+                        zoomControlsEnabled: false,
+                        scrollGesturesEnabled: false,
+                        zoomGesturesEnabled: false,
+                        rotateGesturesEnabled: false,
+                        tiltGesturesEnabled: false,
+                        onMapCreated: (c) => _mapController = c,
+                      ),
+                      // Toàn bộ map tap → mở Google Maps
+                      Positioned.fill(
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.translucent,
+                          onTap: _openGoogleMaps,
+                        ),
+                      ),
+                      // Chip "Google Maps" góc trên phải
+                      Positioned(
+                        top: 8,
+                        right: 8,
+                        child: GestureDetector(
+                          onTap: _openGoogleMaps,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 9, vertical: 6),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(8),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: Colors.black.withValues(alpha: 0.15),
+                                  blurRadius: 6,
+                                  offset: const Offset(0, 2),
+                                ),
+                              ],
+                            ),
+                            child: const Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(Icons.open_in_new_rounded,
+                                    size: 12, color: Color(0xFF2D1676)),
+                                SizedBox(width: 4),
+                                Text(
+                                  'Google Maps',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w800,
+                                    color: Color(0xFF2D1676),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                      // Badge khoảng cách góc dưới trái
+                      if (_distLabel().isNotEmpty)
+                        Positioned(
+                          bottom: 8,
+                          left: 8,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 9, vertical: 5),
+                            decoration: BoxDecoration(
+                              color: widget.primary,
+                              borderRadius: BorderRadius.circular(999),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: Colors.black.withValues(alpha: 0.22),
+                                  blurRadius: 6,
+                                  offset: const Offset(0, 2),
+                                ),
+                              ],
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(Icons.straighten_rounded,
+                                    size: 12, color: Colors.white),
+                                const SizedBox(width: 4),
+                                Text(
+                                  _distLabel(),
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w800,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
                 ),
-              ],
+              ),
+            ),
+
+            // ── Thông tin điểm ───────────────────────────────────────────
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 10, 14, 0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    p.name,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                        fontWeight: FontWeight.w900, fontSize: 14),
+                  ),
+                  const SizedBox(height: 4),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(Icons.location_on_outlined, size: 14, color: subText),
+                      const SizedBox(width: 4),
+                      Expanded(
+                        child: Text(
+                          p.address,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: subText,
+                            fontWeight: FontWeight.w600,
+                            fontSize: 12.5,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (p.hours.isNotEmpty) ...[
+                    const SizedBox(height: 3),
+                    Row(
+                      children: [
+                        Icon(Icons.access_time_rounded,
+                            size: 14, color: subText),
+                        const SizedBox(width: 4),
+                        Expanded(
+                          child: Text(
+                            p.hours,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: subText,
+                              fontWeight: FontWeight.w600,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                  if (p.acceptsNote.isNotEmpty) ...[
+                    const SizedBox(height: 3),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(Icons.recycling_rounded,
+                            size: 14, color: subText),
+                        const SizedBox(width: 4),
+                        Expanded(
+                          child: Text(
+                            p.acceptsNote,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              color: subText,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ],
+              ),
+            ),
+
+            // ── Nút hành động ────────────────────────────────────────────
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+              child: Row(
+                children: [
+                  Expanded(
+                    flex: 3,
+                    child: ElevatedButton.icon(
+                      onPressed: _openGoogleMaps,
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: widget.primary,
+                        foregroundColor: Colors.white,
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12)),
+                        padding: const EdgeInsets.symmetric(vertical: 11),
+                      ),
+                      icon: const Icon(Icons.directions_rounded, size: 18),
+                      label: const Text(
+                        'Mở Google Maps',
+                        style: TextStyle(
+                            fontWeight: FontWeight.w800, fontSize: 13),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    flex: 2,
+                    child: OutlinedButton.icon(
+                      onPressed: widget.onOpenFullMap,
+                      style: OutlinedButton.styleFrom(
+                        side: BorderSide(color: widget.border),
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12)),
+                        padding: const EdgeInsets.symmetric(vertical: 11),
+                      ),
+                      icon: const Icon(Icons.map_rounded, size: 16),
+                      label: const Text(
+                        'Tất cả',
+                        style: TextStyle(
+                            fontWeight: FontWeight.w700, fontSize: 13),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ],
-
-          const SizedBox(height: 12),
-          SizedBox(
-            width: double.infinity,
-            child: OutlinedButton.icon(
-              onPressed: onOpenMap,
-              icon: const Icon(Icons.map_rounded),
-              label: const Text('Xem bản đồ & chỉ đường', style: TextStyle(fontWeight: FontWeight.w800)),
-            ),
-          ),
         ],
       ),
     );
