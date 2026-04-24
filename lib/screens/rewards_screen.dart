@@ -130,7 +130,7 @@ class _RewardsScreenState extends State<RewardsScreen> {
   int _scoreFor(RankingUser u) => u.pointsForRange(_rankingRange);
 
   Widget _buildMissionsTab() {
-    const cardBg = Color(0xFFEAF3ED);
+    const cardBg = Color(0xFFF2EFFA);
     return RefreshIndicator(
       onRefresh: _load,
       child: ListView(
@@ -187,7 +187,7 @@ class _RewardsScreenState extends State<RewardsScreen> {
   }
 
   Widget _buildBadgesTab() {
-    const cardBg = Color(0xFFEAF3ED);
+    const cardBg = Color(0xFFF2EFFA);
     return ListView(
       padding: const EdgeInsets.fromLTRB(18, 14, 18, 24),
       children: [
@@ -226,7 +226,7 @@ class _RewardsScreenState extends State<RewardsScreen> {
   }
 
   Widget _buildRedeemTab() {
-    const cardBg = Color(0xFFEAF3ED);
+    const cardBg = Color(0xFFF2EFFA);
     final items = const [
       ('Voucher cây xanh', 200),
       ('Bình nước tái sử dụng', 350),
@@ -262,7 +262,7 @@ class _RewardsScreenState extends State<RewardsScreen> {
   }
 
   Widget _buildRankingTab() {
-    const cardBg = Color(0xFFEAF3ED);
+    const cardBg = Color(0xFFF2EFFA);
     final myIndex = _uid == null ? -1 : _ranking.indexWhere((x) => x.uid == _uid);
 
     return ListView(
@@ -272,7 +272,7 @@ class _RewardsScreenState extends State<RewardsScreen> {
           padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(18),
-            gradient: const LinearGradient(colors: [Color(0xFFEAF3ED), Color(0xFFEAF6FF)]),
+            gradient: const LinearGradient(colors: [Color(0xFFF2EFFA), Color(0xFFEAF6FF)]),
           ),
           child: const Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -316,11 +316,11 @@ class _RewardsScreenState extends State<RewardsScreen> {
             decoration: BoxDecoration(
               color: cardBg,
               borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: const Color(0xFF19E35A)),
+              border: Border.all(color: const Color(0xFF2D1676)),
             ),
             child: Row(
               children: [
-                const Icon(Icons.person_rounded, color: Color(0xFF19E35A)),
+                const Icon(Icons.person_rounded, color: Color(0xFF2D1676)),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
@@ -391,7 +391,7 @@ class _MissionSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const cardBg = Color(0xFFEAF3ED);
+    const cardBg = Color(0xFFF2EFFA);
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(color: cardBg, borderRadius: BorderRadius.circular(18)),
@@ -449,7 +449,7 @@ class _MissionCard extends StatelessWidget {
         color: Colors.white,
         borderRadius: BorderRadius.circular(14),
         border: Border.all(
-          color: canClaim ? const Color(0xFF19E35A) : Colors.black.withValues(alpha: 0.08),
+          color: canClaim ? const Color(0xFF2D1676) : Colors.black.withValues(alpha: 0.08),
         ),
       ),
       child: Column(
@@ -463,7 +463,7 @@ class _MissionCard extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 decoration: BoxDecoration(
-                  color: const Color(0xFF19E35A).withValues(alpha: 0.18),
+                  color: const Color(0xFF2D1676).withValues(alpha: 0.18),
                   borderRadius: BorderRadius.circular(999),
                 ),
                 child: Text('+${mission.rewardPoints}', style: const TextStyle(fontWeight: FontWeight.w800)),
@@ -516,11 +516,11 @@ class _RankingListItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const green = Color(0xFF19E35A);
+    const green = Color(0xFF2D1676);
     final isTop3 = rank <= 3;
     final medalColor = isTop3 ? _medalColors[rank - 1] : null;
     final bg = isMe
-        ? const Color(0xFFEAF3ED)
+        ? const Color(0xFFF2EFFA)
         : isTop3
             ? Colors.white
             : Colors.white;
@@ -561,7 +561,7 @@ class _RankingListItem extends StatelessWidget {
           const SizedBox(width: 10),
           CircleAvatar(
             radius: isTop3 ? 22 : 18,
-            backgroundColor: const Color(0xFFEAF3ED),
+            backgroundColor: const Color(0xFFF2EFFA),
             backgroundImage: (user.photoUrl != null && user.photoUrl!.isNotEmpty)
                 ? NetworkImage(user.photoUrl!)
                 : null,
@@ -627,7 +627,7 @@ class _Card extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const green = Color(0xFF19E35A);
+    const green = Color(0xFF2D1676);
     return Container(
       padding: const EdgeInsets.fromLTRB(14, 16, 14, 16),
       decoration: BoxDecoration(

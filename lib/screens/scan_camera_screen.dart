@@ -557,7 +557,7 @@ class _ScanCameraScreenState extends State<ScanCameraScreen> {
 
   @override
   Widget build(BuildContext context) {
-    const green = Color(0xFF19E35A);
+    const green = Color(0xFF2D1676);
     final size = MediaQuery.of(context).size;
     final overlayWidth = size.width * 0.90;
     final overlayHeight = size.height * 0.60; // chiều cao khung crop lấy 60% màn hình

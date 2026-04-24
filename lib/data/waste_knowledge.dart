@@ -219,7 +219,7 @@ List<WasteStep> buildDetailedSteps(String key, WasteCondition c) {
 
       final step3 = const WasteStep(
         icon: Icons.recycling,
-        iconBg: Color(0xFFEAF3ED),
+        iconBg: Color(0xFFF2EFFA),
         title: 'Bỏ đúng kênh tái chế',
         desc: 'Gom vào thùng tái chế hoặc điểm thu gom nhựa (tuỳ địa phương).',
       );
@@ -257,7 +257,7 @@ List<WasteStep> buildDetailedSteps(String key, WasteCondition c) {
       return [
         WasteStep(
           icon: Icons.dry,
-          iconBg: const Color(0xFFEAF3ED),
+          iconBg: const Color(0xFFF2EFFA),
           title: wet ? 'Làm khô nếu có thể' : 'Giữ giấy khô',
           desc: wet
               ? 'Giấy ẩm/ướt khó tái chế. Nếu có thể, phơi/để khô trước khi gom.'
@@ -298,7 +298,7 @@ List<WasteStep> buildDetailedSteps(String key, WasteCondition c) {
         ),
         const WasteStep(
           icon: Icons.recycling,
-          iconBg: Color(0xFFEAF3ED),
+          iconBg: Color(0xFFF2EFFA),
           title: 'Gom riêng và chuyển đi',
           desc: 'Gom riêng kim loại/thủy tinh và chuyển theo kênh thu gom/tái chế địa phương (nếu có).',
         ),
@@ -389,7 +389,7 @@ List<WasteStep> buildDetailedSteps(String key, WasteCondition c) {
   }
 }
 
-const _green = Color(0xFF19E35A);
+const _green = Color(0xFF2D1676);
 
 final Map<String, WasteInfo> kWasteKB = {
   'organic': WasteInfo(
@@ -398,7 +398,7 @@ final Map<String, WasteInfo> kWasteKB = {
     subtitle: 'Thức ăn thừa, vỏ trái cây, rau củ hỏng…',
     recyclable: false,
     chips: const ['Dễ phân huỷ', 'Thường ẩm'],
-    accent: const Color(0xFF19E35A),
+    accent: const Color(0xFF2D1676),
     steps: const [
       WasteStep(
         icon: Icons.remove_circle_outline,
@@ -442,7 +442,7 @@ final Map<String, WasteInfo> kWasteKB = {
       ),
       WasteStep(
         icon: Icons.recycling,
-        iconBg: Color(0xFFEAF3ED),
+        iconBg: Color(0xFFF2EFFA),
         title: 'Chuyển theo kênh thu gom',
         desc: 'Gom riêng và chuyển theo kênh thu gom/tái chế tại địa phương (nếu có).',
       ),
@@ -458,7 +458,7 @@ final Map<String, WasteInfo> kWasteKB = {
     steps: const [
       WasteStep(
         icon: Icons.dry,
-        iconBg: Color(0xFFEAF3ED),
+        iconBg: Color(0xFFF2EFFA),
         title: 'Giữ khô',
         desc: 'Không trộn giấy với đồ ướt/dính dầu để tránh không tái chế được.',
       ),
@@ -498,7 +498,7 @@ final Map<String, WasteInfo> kWasteKB = {
       ),
       WasteStep(
         icon: Icons.recycling,
-        iconBg: Color(0xFFEAF3ED),
+        iconBg: Color(0xFFF2EFFA),
         title: 'Gom riêng và chuyển đi',
         desc: 'Gom riêng kim loại/thủy tinh và chuyển theo kênh thu gom/tái chế địa phương (nếu có).',
       ),

@@ -5,7 +5,7 @@ import 'package:crop_your_image/crop_your_image.dart';
 import 'package:flutter/material.dart';
 import 'package:image/image.dart' as img;
 
-/// Crop screen UI theo mẫu thiết kế (dark green + toolbar Xoay / Tỉ lệ / Lật + nút Hủy/Xác nhận).
+/// Crop screen UI theo mẫu thiết kế (deep purple + toolbar Xoay / Tỉ lệ / Lật + nút Hủy/Xác nhận).
 ///
 /// - Không dùng image_cropper => tránh crash "Reply already submitted" trên một số ROM.
 /// - Trả về Uint8List (bytes) của ảnh đã crop qua Navigator.pop(context, bytes).
@@ -26,10 +26,10 @@ class CropWasteImageScreen extends StatefulWidget {
 }
 
 class _CropWasteImageScreenState extends State<CropWasteImageScreen> {
-  static const _primary = Color(0xFF19E35A);
-  static const _bgDark = Color(0xFF102216);
-  static const _neutralDark = Color(0xFF1A2E20);
-  static const _neutralMuted = Color(0xFF2D3E32);
+  static const _primary = Color(0xFF2D1676);
+  static const _bgDark = Color(0xFF150D2D);
+  static const _neutralDark = Color(0xFF211445);
+  static const _neutralMuted = Color(0xFF3A2A63);
 
   final CropController _controller = CropController();
 
@@ -328,7 +328,7 @@ class _CropWasteImageScreenState extends State<CropWasteImageScreen> {
                       child: ElevatedButton.icon(
                         style: ElevatedButton.styleFrom(
                           backgroundColor: _primary,
-                          foregroundColor: _bgDark,
+                          foregroundColor: Colors.white,
                           elevation: 0,
                           padding: const EdgeInsets.symmetric(vertical: 14),
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
@@ -369,7 +369,7 @@ class _ToolButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const muted = Color(0xFF2D3E32);
+    const muted = Color(0xFF3A2A63);
     return GestureDetector(
       onTap: onTap,
       child: Column(
@@ -402,7 +402,7 @@ class _CornerDot extends StatelessWidget {
       width: size,
       height: size,
       decoration: BoxDecoration(
-        border: Border.all(color: const Color(0xFF19E35A), width: 3),
+        border: Border.all(color: const Color(0xFF2D1676), width: 3),
         borderRadius: BorderRadius.circular(6),
         color: Colors.transparent,
       ),

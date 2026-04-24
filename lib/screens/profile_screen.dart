@@ -92,8 +92,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
-    const green = Color(0xFF19E35A);
-    const cardBg = Color(0xFFEAF3ED);
+    const green = Color(0xFF2D1676);
+    const cardBg = Color(0xFFF2EFFA);
     final email = _profile.email?.trim();
     final hasEmail = email != null && email.isNotEmpty;
     final showHandle =
@@ -119,7 +119,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 ],
               ),
               const SizedBox(height: 6),
-              const Text('Thông tin cá nhân', style: TextStyle(fontSize: 18, color: Color(0xFF19E35A), fontWeight: FontWeight.w700)),
+              const Text('Thông tin cá nhân', style: TextStyle(fontSize: 18, color: Color(0xFF2D1676), fontWeight: FontWeight.w700)),
               const SizedBox(height: 18),
 
               // Profile header card (same language as Home header)
@@ -326,7 +326,7 @@ class _HistoryRowLight extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(999),
-              color: const Color(0xFF19E35A).withValues(alpha: 0.18),
+              color: const Color(0xFF2D1676).withValues(alpha: 0.18),
             ),
             child: Text('$sign${e.points}', style: const TextStyle(fontWeight: FontWeight.w900)),
           ),
@@ -350,7 +350,7 @@ class _HistoryRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const green = Color(0xFF19E35A);
+    const green = Color(0xFF2D1676);
     return ListTile(
       dense: true,
       contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),

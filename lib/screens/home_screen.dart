@@ -50,9 +50,9 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    // Keep the same fresh green accent as Camera screen.
+    // Keep the same UTC purple accent as Camera screen.
     // (Used by scan frame + shutter ring in ScanCameraScreen)
-    final primary = const Color(0xFF19E35A);
+    final primary = const Color(0xFF2D1676);
     const double modelAcc = 0.954; // val accuracy (Top-1) from latest training
     const int dsTrain = 35545;
     const int dsVal = 7616;
@@ -102,7 +102,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   decoration: BoxDecoration(
                     color: Colors.white.withOpacity(0.72),
                     borderRadius: BorderRadius.circular(999),
-                    border: Border.all(color: const Color(0xFFE2EEE7)),
+                    border: Border.all(color: const Color(0xFFE7E1F4)),
                   ),
                   child: const Row(
                     mainAxisSize: MainAxisSize.min,
@@ -137,8 +137,8 @@ class _HomeScreenState extends State<HomeScreen> {
                     title: 'Hướng dẫn',
                     subtitle: '6 nhóm rác • Cách xử lý',
                     icon: Icons.menu_book_rounded,
-                    bg: const Color(0xFFEAF3ED),
-                    iconColor: const Color(0xFF19E35A),
+                    bg: const Color(0xFFF2EFFA),
+                    iconColor: const Color(0xFF2D1676),
                     onTap: () => _openGuidePicker(context),
                   ),
                   _QuickActionCard(
@@ -194,8 +194,8 @@ class _HomeScreenState extends State<HomeScreen> {
                         title: 'Hội nhóm',
                         subtitle: 'Tạo nhóm • Bảng xếp hạng',
                         icon: Icons.groups_rounded,
-                        bg: const Color(0xFFEAF3ED),
-                        iconColor: const Color(0xFF19E35A),
+                        bg: const Color(0xFFF2EFFA),
+                        iconColor: const Color(0xFF2D1676),
                         onTap: () {
                           ScaffoldMessenger.of(context).showSnackBar(
                             const SnackBar(content: Text('Hội nhóm đang được phát triển.')),
@@ -254,7 +254,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   decoration: BoxDecoration(
                     color: Colors.white,
                     borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: const Color(0xFFE2EEE7)),
+                    border: Border.all(color: const Color(0xFFE7E1F4)),
                   ),
                   child: const Text(
                     'Chưa có hoạt động nào. Hãy thử chụp & phân loại một món rác nhé!',
@@ -319,7 +319,7 @@ class _HomeScreenState extends State<HomeScreen> {
               final g = items[i].guide;
               return ListTile(
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                tileColor: const Color(0xFFF6F8F7),
+                tileColor: const Color(0xFFFAFAFC),
                 leading: Container(
                   width: 40,
                   height: 40,
@@ -414,7 +414,7 @@ class _Header extends StatelessWidget {
             children: [
               const Text(
                 'ECOMeSort',
-                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w900, letterSpacing: 1.2, color: Color(0xFF19E35A)),
+                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w900, letterSpacing: 1.2, color: Color(0xFF2D1676)),
               ),
               const SizedBox(height: 2),
               Text(
@@ -473,7 +473,7 @@ class _PointsRankCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0xFFE2EEE7)),
+        border: Border.all(color: const Color(0xFFE7E1F4)),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withOpacity(0.04),
@@ -633,7 +633,7 @@ class _QuickActionCard extends StatelessWidget {
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: const Color(0xFFE2EEE7)),
+          border: Border.all(color: const Color(0xFFE7E1F4)),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -693,7 +693,7 @@ class _HistoryTile extends StatelessWidget {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFE2EEE7)),
+        border: Border.all(color: const Color(0xFFE7E1F4)),
         boxShadow: [
           BoxShadow(color: Colors.black.withOpacity(0.03), blurRadius: 16, offset: const Offset(0, 10)),
         ],
@@ -801,7 +801,7 @@ class _SkeletonHistory extends StatelessWidget {
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: const Color(0xFFE2EEE7)),
+          border: Border.all(color: const Color(0xFFE7E1F4)),
         ),
         child: Row(
           children: [
@@ -851,7 +851,7 @@ class _SkeletonTile extends StatelessWidget {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFE2EEE7)),
+        border: Border.all(color: const Color(0xFFE7E1F4)),
       ),
       child: Row(
         children: [
@@ -911,7 +911,7 @@ class _RankInfo {
       return const _RankInfo(name: 'Vàng', currentThreshold: 500, nextThreshold: 1000, dotColor: Color(0xFFF59E0B));
     }
     if (points >= 200) {
-      return const _RankInfo(name: 'Bạc', currentThreshold: 200, nextThreshold: 500, dotColor: Color(0xFF19E35A));
+      return const _RankInfo(name: 'Bạc', currentThreshold: 200, nextThreshold: 500, dotColor: Color(0xFF2D1676));
     }
     return const _RankInfo(name: 'Đồng', currentThreshold: 0, nextThreshold: 200, dotColor: Color(0xFF9CA3AF));
   }

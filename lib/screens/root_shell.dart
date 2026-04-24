@@ -21,7 +21,7 @@ class _RootShellState extends State<RootShell> {
 
   @override
   Widget build(BuildContext context) {
-    const green = Color(0xFF19E35A);
+    const green = Color(0xFF2D1676);
 
     return Scaffold(
       body: _pages[_index],

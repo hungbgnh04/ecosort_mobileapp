@@ -92,7 +92,7 @@ class _StartupScreenState extends State<StartupScreen>
   @override
   Widget build(BuildContext context) {
     final textColor = const Color(0xFF0D1B12);
-    final subColor = const Color(0xFF4C9A66);
+    final subColor = const Color(0xFF6D5CA8);
 
     return Scaffold(
       backgroundColor: Colors.white,
@@ -212,7 +212,7 @@ class _LogoTile extends StatelessWidget {
           BoxShadow(
             blurRadius: 22,
             offset: const Offset(0, 14),
-            color: const Color(0xFF13EC5B).withAlpha(31),
+            color: const Color(0xFF2D1676).withAlpha(31),
           ),
           BoxShadow(
             blurRadius: 10,
@@ -292,9 +292,9 @@ class _ThinProgressBar extends StatelessWidget {
                       begin: Alignment.centerLeft,
                       end: Alignment.centerRight,
                       colors: [
-                        const Color(0xFF13EC5B).withAlpha(13),  // ~0.05
-                        const Color(0xFF13EC5B).withAlpha(230), // ~0.9
-                        const Color(0xFF13EC5B).withAlpha(13),  // ~0.05
+                        const Color(0xFF2D1676).withAlpha(13),  // ~0.05
+                        const Color(0xFF2D1676).withAlpha(230), // ~0.9
+                        const Color(0xFF2D1676).withAlpha(13),  // ~0.05
                       ],
                     ),
                   ),

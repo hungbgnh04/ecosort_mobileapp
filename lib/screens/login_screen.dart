@@ -66,8 +66,8 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
-    const green = Color(0xFF19E35A);
-    const cardBg = Color(0xFFEAF3ED);
+    const green = Color(0xFF2D1676);
+    const cardBg = Color(0xFFF2EFFA);
 
     return Scaffold(
       body: SafeArea(
@@ -120,7 +120,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         style: ElevatedButton.styleFrom(
                           elevation: 0,
                           backgroundColor: green,
-                          foregroundColor: Colors.black,
+                          foregroundColor: Colors.white,
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(14),
                           ),

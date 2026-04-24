@@ -364,7 +364,7 @@ class _MapScreenState extends State<MapScreen> {
 
   @override
   Widget build(BuildContext context) {
-    const green = Color(0xFF19E35A);
+    const green = Color(0xFF2D1676);
     final center = _currentPosition == null
         ? (widget.initialLatLng ?? _fallbackCenter)
         : LatLng(_currentPosition!.latitude, _currentPosition!.longitude);
@@ -467,7 +467,7 @@ class _MapScreenState extends State<MapScreen> {
                                 style: TextStyle(
                                     fontSize: 12,
                                     fontWeight: FontWeight.w800,
-                                    color: Color(0xFF19E35A))),
+                                    color: Color(0xFF2D1676))),
                           ),
                         ),
                     ],
@@ -544,7 +544,7 @@ class _MapScreenState extends State<MapScreen> {
                               borderRadius: BorderRadius.circular(12),
                             ),
                             child: const Icon(Icons.place_rounded,
-                                color: Color(0xFF19E35A), size: 20),
+                                color: Color(0xFF2D1676), size: 20),
                           ),
                           const SizedBox(width: 10),
                           Expanded(
@@ -649,7 +649,7 @@ class _FilterChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const green = Color(0xFF19E35A);
+    const green = Color(0xFF2D1676);
     return GestureDetector(
       onTap: onTap,
       child: AnimatedContainer(
@@ -696,7 +696,7 @@ class _EmptyState extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: const Color(0xFFEAF3ED),
+        color: const Color(0xFFF2EFFA),
         borderRadius: BorderRadius.circular(16),
       ),
       child: Column(
@@ -792,14 +792,14 @@ class _ListItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const green = Color(0xFF19E35A);
+    const green = Color(0xFF2D1676);
     return GestureDetector(
       onTap: onTap,
       child: Container(
         margin: const EdgeInsets.only(bottom: 8),
         padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
         decoration: BoxDecoration(
-          color: selected ? const Color(0xFFEAF3ED) : Colors.white,
+          color: selected ? const Color(0xFFF2EFFA) : Colors.white,
           borderRadius: BorderRadius.circular(14),
           border: Border.all(
             color: selected
@@ -854,7 +854,7 @@ class _ListItem extends StatelessWidget {
                               style: TextStyle(
                                   fontSize: 10,
                                   fontWeight: FontWeight.w800,
-                                  color: Color(0xFF15A847))),
+                                  color: Color(0xFF2D1676))),
                         ),
                       ],
                     ],
@@ -925,11 +925,11 @@ class _DetailCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const green = Color(0xFF19E35A);
+    const green = Color(0xFF2D1676);
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: const Color(0xFFEAF3ED),
+        color: const Color(0xFFF2EFFA),
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: green.withValues(alpha: 0.30)),
       ),
@@ -956,7 +956,7 @@ class _DetailCard extends StatelessWidget {
                       style: TextStyle(
                           fontWeight: FontWeight.w800,
                           fontSize: 12,
-                          color: Color(0xFF15A847))),
+                          color: Color(0xFF2D1676))),
                 ),
               ],
             ],
@@ -1021,7 +1021,7 @@ class _DetailCard extends StatelessWidget {
                   onPressed: onDirections,
                   style: ElevatedButton.styleFrom(
                     backgroundColor: green,
-                    foregroundColor: Colors.black87,
+                    foregroundColor: Colors.white,
                     shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12)),
                   ),

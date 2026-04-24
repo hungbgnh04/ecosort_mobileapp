@@ -4,7 +4,7 @@ import '../data/waste_guides.dart';
 
 /// Modal hướng dẫn xử lý theo từng bước.
 ///
-/// v2: Đồng bộ theme với toàn dự án (light + seed green),
+/// v2: Đồng bộ theme với toàn dự án (light + UTC purple),
 /// tránh giao diện neon/dark khác biệt.
 class GuideStepsModal extends StatefulWidget {
   final WasteGuide guide;
@@ -44,7 +44,7 @@ class _GuideStepsModalState extends State<GuideStepsModal> {
   @override
   Widget build(BuildContext context) {
     final primary = Theme.of(context).colorScheme.primary;
-    const border = Color(0xFFE2EEE7);
+    const border = Color(0xFFE7E1F4);
 
     final steps = widget.guide.steps;
     final step = steps[_index];
@@ -99,7 +99,7 @@ class _GuideStepsModalState extends State<GuideStepsModal> {
         height: 240,
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(22),
-          color: const Color(0xFFF6F8F7),
+          color: const Color(0xFFFAFAFC),
           border: Border.all(color: border),
         ),
         child: ClipRRect(
@@ -109,7 +109,7 @@ class _GuideStepsModalState extends State<GuideStepsModal> {
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(Icons.recycling, size: 72, color: const Color(0xFF19E35A)),
+                      Icon(Icons.recycling, size: 72, color: const Color(0xFF2D1676)),
                       const SizedBox(height: 10),
                       const Text(
                         'Minh hoạ',
@@ -151,7 +151,7 @@ class _GuideStepsModalState extends State<GuideStepsModal> {
             child: const Text(
               'HOÀN THÀNH',
               style: TextStyle(
-                color: Color(0xFF19E35A),
+                color: Color(0xFF2D1676),
                 fontSize: 11,
                 fontWeight: FontWeight.w900,
                 letterSpacing: 1.2,
@@ -260,7 +260,7 @@ class _GuideStepsModalState extends State<GuideStepsModal> {
                     Container(
                       padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFF6F8F7),
+                        color: const Color(0xFFFAFAFC),
                         borderRadius: BorderRadius.circular(22),
                         border: Border.all(color: border),
                       ),
@@ -280,7 +280,7 @@ class _GuideStepsModalState extends State<GuideStepsModal> {
                       child: ElevatedButton(
                         onPressed: _next,
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF19E35A),
+                          backgroundColor: const Color(0xFF2D1676),
                           foregroundColor: Colors.white,
                           minimumSize: const Size.fromHeight(54),
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),

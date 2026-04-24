@@ -17,7 +17,7 @@ import 'map_screen.dart';
 /// Kết quả phân loại + hướng dẫn xử lý.
 ///
 /// Yêu cầu thiết kế (bám res_screens):
-/// - Giữ màu sắc/bố cục neon green + dark surface.
+/// - Giữ màu sắc/bố cục UTC purple + dark surface.
 /// - Vừa quét xong: chỉ hiển thị "Hướng dẫn nhanh" (chung cho cả nhóm 6 lớp).
 /// - Khi người dùng "Tối ưu" (tinh chỉnh tình trạng) hoặc "Xem chi tiết": mới hiển thị hướng dẫn chi tiết.
 class WasteResultScreen extends StatefulWidget {
@@ -213,11 +213,11 @@ class _WasteResultScreenState extends State<WasteResultScreen> {
     final confPct = (widget.confidence * 100).round();
     final uncertain = widget.confidence < _threshold;
 
-    // Đồng bộ theme với toàn dự án (seed green + surface sáng).
+    // Đồng bộ theme với toàn dự án (UTC purple + surface sáng).
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final isDark = theme.brightness == Brightness.dark;
-    final primary = const Color(0xFF19E35A); // fresh green
+    final primary = const Color(0xFF2D1676); // UTC purple
 
     final bg = theme.scaffoldBackgroundColor;
     final surface = scheme.surface;
@@ -263,7 +263,7 @@ class _WasteResultScreenState extends State<WasteResultScreen> {
                   child: _SolidPill(
                     icon: Icons.verified_rounded,
                     text: 'Độ tin cậy $confPct%',
-                    background: const Color(0xFF19E35A),
+                    background: const Color(0xFF2D1676),
                   ),
                 ),
                 Positioned(
@@ -271,7 +271,7 @@ class _WasteResultScreenState extends State<WasteResultScreen> {
                   right: 12,
                   child: _SolidPill(
                     text: info.recyclable ? 'TÁI CHẾ' : 'KHÔNG TÁI CHẾ',
-                    background: info.recyclable ? const Color(0xFF19E35A) : const Color(0xFFEF4444),
+                    background: info.recyclable ? const Color(0xFF2D1676) : const Color(0xFFEF4444),
                   ),
                 ),
               ],
@@ -568,7 +568,7 @@ class _DropoffCard extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.w800,
-                    color: isDark ? primary : const Color(0xFF15A847),
+                    color: isDark ? primary : const Color(0xFF2D1676),
                   ),
                 ),
               ),
@@ -704,7 +704,7 @@ class _PillChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final border = isDark ? Colors.white.withValues(alpha: 0.10) : const Color(0xFFE6ECE6);
+    final border = isDark ? Colors.white.withValues(alpha: 0.10) : const Color(0xFFE7E1F4);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       decoration: BoxDecoration(
@@ -769,7 +769,7 @@ class _InstructionCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final border = isDark ? Colors.white.withValues(alpha: 0.10) : const Color(0xFFE6ECE6);
+    final border = isDark ? Colors.white.withValues(alpha: 0.10) : const Color(0xFFE7E1F4);
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
@@ -1038,10 +1038,10 @@ class _ConditionSheetState extends State<_ConditionSheet> {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    const primary = Color(0xFF13EC13);
-    final bg = isDark ? const Color(0xFF0A160A) : const Color(0xFFF6F8F6);
+    const primary = Color(0xFF2D1676);
+    final bg = isDark ? const Color(0xFF0A160A) : const Color(0xFFFAFAFC);
     final surface = isDark ? const Color(0xFF162A16) : Colors.white;
-    final border = isDark ? Colors.white.withValues(alpha: 0.10) : const Color(0xFFE6ECE6);
+    final border = isDark ? Colors.white.withValues(alpha: 0.10) : const Color(0xFFE7E1F4);
 
     Widget field({required String label, required Widget child}) {
       return Column(
