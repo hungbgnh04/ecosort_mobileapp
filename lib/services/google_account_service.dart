@@ -1,11 +1,21 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 
-/// Chỉ dùng để LIÊN KẾT tài khoản Google (lấy displayName/email/photoUrl).
-///
-/// Đã bỏ toàn bộ phần Google Drive API (upload/list folder) để:
-/// - clean code
-/// - giảm dependencies (không cần googleapis/http)
+class GoogleSignInSetupException implements Exception {
+  const GoogleSignInSetupException(this.cause);
+
+  final Object cause;
+
+  @override
+  String toString() {
+    return 'Google Sign-In chua khop cau hinh Firebase/OAuth. '
+        'Hay them SHA-1/SHA-256 cua keystore dang build vao Firebase, '
+        'tai lai google-services.json va cai lai app. Chi tiet: $cause';
+  }
+}
+
+/// Google account linking for displayName/email/photoUrl.
 class GoogleAccountService {
   GoogleAccountService._();
   static final GoogleAccountService instance = GoogleAccountService._();
@@ -17,7 +27,8 @@ class GoogleAccountService {
     ],
   );
 
-  final ValueNotifier<GoogleSignInAccount?> currentUser = ValueNotifier<GoogleSignInAccount?>(null);
+  final ValueNotifier<GoogleSignInAccount?> currentUser =
+      ValueNotifier<GoogleSignInAccount?>(null);
 
   Future<void> init() async {
     currentUser.value = _googleSignIn.currentUser;
@@ -25,25 +36,43 @@ class GoogleAccountService {
       currentUser.value = user;
     });
 
-    // Silent sign-in để UI hiển thị trạng thái đã liên kết (nếu có)
     try {
       await _googleSignIn.signInSilently();
-    } catch (_) {
-      // ignore
+    } catch (e) {
+      if (kDebugMode) debugPrint('[EcoSort] Google silent sign-in ignored: $e');
     }
   }
 
   Future<GoogleSignInAccount?> signIn() async {
-    final user = await _googleSignIn.signIn();
-    currentUser.value = user;
-    return user;
+    try {
+      final user = await _googleSignIn.signIn();
+      currentUser.value = user;
+      return user;
+    } on PlatformException catch (e) {
+      if (_isGoogleSignInConfigurationError(e)) {
+        throw GoogleSignInSetupException(e);
+      }
+      rethrow;
+    }
+  }
+
+  bool _isGoogleSignInConfigurationError(PlatformException e) {
+    final details = [
+      e.code,
+      e.message,
+      e.details?.toString(),
+    ].whereType<String>().join(' ');
+
+    return details.contains('sign_in_failed') ||
+        details.contains('ApiException: 10') ||
+        details.contains('ApiException: 12500') ||
+        details.contains('DEVELOPER_ERROR');
   }
 
   Future<void> signOut() async {
     try {
       await _googleSignIn.disconnect();
     } catch (e) {
-      // disconnect có thể throw nếu user chưa sign-in
       if (kDebugMode) debugPrint('[EcoSort] Google signOut error: $e');
     }
     currentUser.value = null;

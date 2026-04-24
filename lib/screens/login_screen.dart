@@ -44,6 +44,16 @@ class _LoginScreenState extends State<LoginScreen> {
         MaterialPageRoute(builder: (_) => const RootShell()),
         (_) => false,
       );
+    } on GoogleSignInSetupException catch (e) {
+      debugPrint('[EcoSort] Google Sign-In setup error: $e');
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Google Sign-In chưa khớp SHA/package. Thêm SHA vào Firebase rồi cài lại app.',
+          ),
+        ),
+      );
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(

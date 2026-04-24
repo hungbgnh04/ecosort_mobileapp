@@ -22,11 +22,27 @@
           }
         },
         {
+          "client_id": "938561432382-gv36dmjjrubknkorco642lijaa0nfaof.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.example.ecosort_mobileapp",
+            "certificate_hash": "7cc7ce76bb849869a814d8cbe5a182691faa3412"
+          }
+        },
+        {
           "client_id": "938561432382-nneit5uk12sfm6t6eg4qhc1o2hnhs0cp.apps.googleusercontent.com",
           "client_type": 1,
           "android_info": {
             "package_name": "com.example.ecosort_mobileapp",
             "certificate_hash": "0fe02677939d1b496b7aa009810e5778c3fd0f02"
+          }
+        },
+        {
+          "client_id": "938561432382-s6rkqhrs7r82ciqfpqn0imrsjnph0ips.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.example.ecosort_mobileapp",
+            "certificate_hash": "2540a0c9e172516f4af6887de7522b1bb4565a8c"
           }
         },
         {
