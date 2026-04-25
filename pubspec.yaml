@@ -70,5 +70,6 @@ flutter:
   assets:
     - assets/models/best.onnx
     - assets/models/last.onnx
+    - assets/models/ecosort_transport_model.onnx
     - assets/images/
     - assets/icons/

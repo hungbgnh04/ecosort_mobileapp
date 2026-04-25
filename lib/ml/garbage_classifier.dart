@@ -24,8 +24,7 @@ class GarbageClassifier {
   GarbageClassifier._();
   static final GarbageClassifier instance = GarbageClassifier._();
 
-  static const String _modelAssetPath = 'assets/models/last.onnx';
-  // static const String _modelAssetPath = 'assets/models/best.onnx';
+  static const String _modelAssetPath = 'assets/models/ecosort_transport_model.onnx';
 
   /// Nếu ONNX của bạn export theo NCHW (thường là vậy với Ultralytics), để true.
   /// Nếu model ONNX là NHWC, set false.
@@ -43,23 +42,24 @@ class GarbageClassifier {
   int _inC = 3;
   bool _isNchw = _defaultIsNchw;
 
-  // Output classes
+  // Output classes — thứ tự alphabetical theo folder dataset Kaggle:
+  // hazardous(0), metal(1), organic(2), paper_carton(3), plastic(4), rubber_tire(5)
   static const List<String> keys = [
     'hazardous',
-    'inorganic_other',
-    'metal_glass',
+    'metal',
     'organic',
-    'paper',
+    'paper_carton',
     'plastic',
+    'rubber_tire',
   ];
 
   static const List<String> labelsVi = [
     'Rác nguy hại',
-    'Rác vô cơ khác',
-    'Kim loại / Thuỷ tinh',
+    'Kim loại',
     'Rác hữu cơ',
-    'Rác giấy',
+    'Giấy / Carton',
     'Rác nhựa',
+    'Cao su / Lốp xe',
   ];
 
   Future<void> load() async {

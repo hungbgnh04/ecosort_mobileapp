@@ -196,9 +196,9 @@ class _WasteResultScreenState extends State<WasteResultScreen> {
       case 'hazardous':
         return 'hazardous';
       case 'plastic':
-      case 'paper':
-      case 'metal_glass':
-      case 'inorganic_other':
+      case 'paper_carton':
+      case 'metal':
+      case 'rubber_tire':
       default:
         return 'recyclable';
     }
@@ -273,8 +273,8 @@ class _WasteResultScreenState extends State<WasteResultScreen> {
                   top: 12,
                   right: 12,
                   child: _SolidPill(
-                    text: info.recyclable ? 'TÁI CHẾ' : 'KHÔNG TÁI CHẾ',
-                    background: info.recyclable ? const Color(0xFF2D1676) : const Color(0xFFEF4444),
+                    text: _binLabel(_finalKey),
+                    background: _binColor(_finalKey),
                   ),
                 ),
               ],
@@ -1003,6 +1003,32 @@ class _PillChip extends StatelessWidget {
   }
 }
 
+/// Nhãn thùng rác theo hệ thống 3 nhóm của Việt Nam.
+/// • HỮU CƠ  → thùng xanh lá
+/// • TÁI CHẾ → thùng xanh dương / vàng
+/// • NGUY HẠI → thùng đỏ
+String _binLabel(String key) {
+  switch (key) {
+    case 'organic':
+      return 'HỮU CƠ';
+    case 'hazardous':
+      return 'NGUY HẠI';
+    default: // plastic, paper_carton, metal, rubber_tire
+      return 'TÁI CHẾ';
+  }
+}
+
+Color _binColor(String key) {
+  switch (key) {
+    case 'organic':
+      return const Color(0xFF2E7D32); // xanh lá đậm
+    case 'hazardous':
+      return const Color(0xFFEF4444); // đỏ
+    default: // recyclable group
+      return const Color(0xFF2D1676); // tím ECOSort
+  }
+}
+
 // Icons cho phần "Hướng dẫn" ở chế độ "Chung" để tránh đơn điệu.
 IconData _quickIconFor(String key, int idx) {
   switch (key) {
@@ -1010,15 +1036,15 @@ IconData _quickIconFor(String key, int idx) {
       return [Icons.pan_tool_alt_outlined, Icons.label_important_outline, Icons.location_on_outlined][idx.clamp(0, 2)];
     case 'organic':
       return [Icons.layers_outlined, Icons.water_drop_outlined, Icons.delete_outline][idx.clamp(0, 2)];
-    case 'paper':
+    case 'paper_carton':
       return [Icons.article_outlined, Icons.unfold_more_rounded, Icons.inventory_2_outlined][idx.clamp(0, 2)];
-    case 'metal_glass':
+    case 'metal':
       return [Icons.wash_outlined, Icons.warning_amber_rounded, Icons.recycling_outlined][idx.clamp(0, 2)];
     case 'plastic':
       return [Icons.cleaning_services_outlined, Icons.air_outlined, Icons.recycling_outlined][idx.clamp(0, 2)];
-    case 'inorganic_other':
+    case 'rubber_tire':
     default:
-      return [Icons.category_outlined, Icons.inventory_2_outlined, Icons.delete_outline][idx.clamp(0, 2)];
+      return [Icons.tire_repair_outlined, Icons.inventory_2_outlined, Icons.location_on_outlined][idx.clamp(0, 2)];
   }
 }
 
@@ -1501,7 +1527,7 @@ class _ConditionSheetState extends State<_ConditionSheet> {
                         onChanged: (v) => setState(() => _c = _c.copyWith(thickness: v)),
                       ),
                     ),
-                  ] else if (widget.groupKey == 'metal_glass') ...[
+                  ] else if (widget.groupKey == 'metal') ...[
                     Row(
                       children: [
                         Expanded(
@@ -1513,7 +1539,7 @@ class _ConditionSheetState extends State<_ConditionSheet> {
                               items: const [
                                 DropdownMenuItem(value: 'auto', child: Text('Chung')),
                                 DropdownMenuItem(value: 'intact', child: Text('Nguyên vẹn')),
-                                DropdownMenuItem(value: 'broken', child: Text('Vỡ / sắc')),
+                                DropdownMenuItem(value: 'broken', child: Text('Sắc nhọn')),
                               ],
                               onChanged: (v) => setState(() => _c = _c.copyWith(intactness: v)),
                             ),
@@ -1522,20 +1548,33 @@ class _ConditionSheetState extends State<_ConditionSheet> {
                         const SizedBox(width: 12),
                         Expanded(
                           child: field(
-                            label: 'Vật liệu',
+                            label: 'Loại kim loại',
                             child: DropdownButtonFormField<String>(
                               value: _c.materialHint,
                               decoration: deco(),
                               items: const [
                                 DropdownMenuItem(value: 'auto', child: Text('Chung')),
-                                DropdownMenuItem(value: 'metal', child: Text('Kim loại')),
-                                DropdownMenuItem(value: 'glass', child: Text('Thủy tinh')),
+                                DropdownMenuItem(value: 'metal', child: Text('Lon / hộp thiếc')),
+                                DropdownMenuItem(value: 'glass', child: Text('Linh kiện / dây')),
                               ],
                               onChanged: (v) => setState(() => _c = _c.copyWith(materialHint: v)),
                             ),
                           ),
                         ),
                       ],
+                    ),
+                  ] else if (widget.groupKey == 'rubber_tire') ...[
+                    Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: surface.withValues(alpha: 0.55),
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: border),
+                      ),
+                      child: const Text(
+                        '⚠️ Cao su / lốp xe không cần tinh chỉnh thêm. Hãy đưa đến garage/tiệm sửa xe hoặc điểm thu gom chuyên dụng.',
+                        style: TextStyle(height: 1.45),
+                      ),
                     ),
                   ] else if (widget.groupKey == 'organic') ...[
                     Row(

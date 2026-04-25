@@ -302,12 +302,12 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
       builder: (ctx) {
         final items = <({String key, WasteGuide guide})>[
-          (key: 'organic', guide: kOrganicGuide),
-          (key: 'plastic', guide: kPlasticGuide),
-          (key: 'paper', guide: kPaperGuide),
-          (key: 'metal_glass', guide: kMetalGlassGuide),
-          (key: 'inorganic_other', guide: kInorganicOtherGuide),
           (key: 'hazardous', guide: kHazardousGuide),
+          (key: 'metal', guide: kMetalGuide),
+          (key: 'organic', guide: kOrganicGuide),
+          (key: 'paper_carton', guide: kPaperCartonGuide),
+          (key: 'plastic', guide: kPlasticGuide),
+          (key: 'rubber_tire', guide: kRubberTireGuide),
         ];
 
         return SafeArea(
@@ -343,12 +343,12 @@ class _HomeScreenState extends State<HomeScreen> {
     if (!mounted || selected == null) return;
 
     final label = {
-      'organic': kOrganicGuide.title,
-      'plastic': kPlasticGuide.title,
-      'paper': kPaperGuide.title,
-      'metal_glass': kMetalGlassGuide.title,
-      'inorganic_other': kInorganicOtherGuide.title,
       'hazardous': kHazardousGuide.title,
+      'metal': kMetalGuide.title,
+      'organic': kOrganicGuide.title,
+      'paper_carton': kPaperCartonGuide.title,
+      'plastic': kPlasticGuide.title,
+      'rubber_tire': kRubberTireGuide.title,
     }[selected] ?? 'Hướng dẫn';
 
     _openResult(context, key: selected, label: label, confidence: 1.0);

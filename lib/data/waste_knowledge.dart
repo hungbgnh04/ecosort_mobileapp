@@ -128,39 +128,39 @@ class WasteCondition {
 /// Hướng dẫn nhanh (chung cho cả nhóm) để hiển thị ngay sau khi quét.
 /// 3 bullet ngắn, không gộp sai ngữ cảnh.
 final Map<String, List<String>> kQuickGuide = {
+  'hazardous': const [
+    'Không cầm tay trần; tránh làm vỡ hoặc rò rỉ.',
+    'Đựng riêng, dán nhãn “nguy hại”.',
+    'Mang tới điểm thu gom rác nguy hại.',
+  ],
+  'metal': const [
+    'Tráng sạch và để khô trước khi gom.',
+    'Nếu sắc nhọn: bọc kín và dán cảnh báo.',
+    'Gom riêng và chuyển theo kênh thu gom/tái chế địa phương.',
+  ],
   'organic': const [
     'Tách riêng rác hữu cơ khỏi nhựa/kim loại/giấy.',
     'Gạt bớt nước và bỏ vào túi/thùng kín.',
     'Đổ theo tuyến thu gom tại địa phương (hoặc ủ compost nếu có điều kiện).',
+  ],
+  'paper_carton': const [
+    'Giữ giấy khô và sạch để tái chế được.',
+    'Gấp gọn/ép phẳng (đặc biệt carton).',
+    'Gom riêng giấy/carton theo kênh thu gom/tái chế địa phương.',
   ],
   'plastic': const [
     'Đổ hết / giũ sạch phần thừa trước khi gom.',
     'Tráng nhanh nếu bẩn và để ráo/khô.',
     'Gom riêng, gọn để dễ thu gom/tái chế (tuỳ địa phương).',
   ],
-  'paper': const [
-    'Giữ giấy khô và sạch để tái chế được.',
-    'Gấp gọn/ép phẳng (đặc biệt carton).',
-    'Gom riêng giấy/carton theo kênh thu gom/tái chế địa phương.',
-  ],
-  'metal_glass': const [
-    'Tráng sạch và để khô trước khi gom.',
-    'Nếu vỡ/sắc: bọc kín và dán cảnh báo.',
-    'Gom riêng và chuyển theo kênh thu gom/tái chế địa phương.',
-  ],
-  'inorganic_other': const [
-    'Tách khỏi hữu cơ và nhóm tái chế.',
-    'Đóng gói gọn (đồ vỡ/sắc phải bọc kỹ).',
-    'Bỏ theo rác còn lại/địa phương quy định.',
-  ],
-  'hazardous': const [
-    'Không cầm tay trần; tránh làm vỡ hoặc rò rỉ.',
-    'Đựng riêng, dán nhãn “nguy hại”.',
-    'Mang tới điểm thu gom rác nguy hại.',
+  'rubber_tire': const [
+    'Không bỏ vào thùng rác sinh hoạt thông thưỚng.',
+    'Đổ nước đọng trong lốp và xếp gọn chờ thu gom.',
+    'Mang đến garage/tiệm sửa xe hoặc cơ sở tái chế cao su.',
   ],
 };
 
-List<String> quickGuideForKey(String key) => kQuickGuide[key] ?? kQuickGuide['inorganic_other']!;
+List<String> quickGuideForKey(String key) => kQuickGuide[key] ?? kQuickGuide['rubber_tire']!;
 
 /// Sinh hướng dẫn chi tiết theo nhóm + tình trạng.
 ///
@@ -226,7 +226,7 @@ List<WasteStep> buildDetailedSteps(String key, WasteCondition c) {
 
       return [step1, step2, step3];
 
-    case 'paper':
+    case 'paper_carton':
       final oily = c.stain == 'oily';
       final wet = c.dryness == 'wet';
       final thick = c.thickness == 'thick';
@@ -279,7 +279,7 @@ List<WasteStep> buildDetailedSteps(String key, WasteCondition c) {
         ),
       ];
 
-    case 'metal_glass':
+    case 'metal':
       final broken = c.intactness == 'broken';
       return [
         const WasteStep(
@@ -300,7 +300,7 @@ List<WasteStep> buildDetailedSteps(String key, WasteCondition c) {
           icon: Icons.recycling,
           iconBg: Color(0xFFF2EFFA),
           title: 'Gom riêng và chuyển đi',
-          desc: 'Gom riêng kim loại/thủy tinh và chuyển theo kênh thu gom/tái chế địa phương (nếu có).',
+          desc: 'Gom riêng kim loại và chuyển theo kênh thu gom/tái chế địa phương (nếu có).',
         ),
       ];
 
@@ -384,8 +384,30 @@ List<WasteStep> buildDetailedSteps(String key, WasteCondition c) {
         ),
       ];
 
+    case 'rubber_tire':
+      return const [
+        WasteStep(
+          icon: Icons.tire_repair_outlined,
+          iconBg: Color(0xFFF2F6F4),
+          title: 'Tách riêng, không bỏ chung rác sinh hoạt',
+          desc: 'Cao su / lốp xe không phân huỷ sinh học — cần xử lý riêng.',
+        ),
+        WasteStep(
+          icon: Icons.water_drop_outlined,
+          iconBg: Color(0xFFEAF2FF),
+          title: 'Đổ nước đọng, làm sạch sơ bộ',
+          desc: 'Đổ bỏ nước đọng trong lốp (tránh muỗi). Gỡ bụi bùn bám nếu có thể.',
+        ),
+        WasteStep(
+          icon: Icons.location_on_outlined,
+          iconBg: Color(0xFFF2EFFA),
+          title: 'Mang đến điểm thu gom chuyên dụng',
+          desc: 'Garage/tiệm sửa xe, cơ sở tái chế cao su, hoặc điểm thu gom rác cồng kềnh địa phương.',
+        ),
+      ];
+
     default:
-      return kWasteKB[key]?.steps ?? kWasteKB['inorganic_other']!.steps;
+      return kWasteKB[key]?.steps ?? kWasteKB['rubber_tire']!.steps;
   }
 }
 
@@ -448,9 +470,9 @@ final Map<String, WasteInfo> kWasteKB = {
       ),
     ],
   ),
-  'paper': WasteInfo(
-    key: 'paper',
-    title: 'Rác giấy',
+  'paper_carton': WasteInfo(
+    key: 'paper_carton',
+    title: 'Giấy / Carton',
     subtitle: 'Giấy báo, bìa carton, hộp giấy…',
     recyclable: true,
     chips: const ['Giữ khô', 'Tái chế'],
@@ -476,12 +498,12 @@ final Map<String, WasteInfo> kWasteKB = {
       ),
     ],
   ),
-  'metal_glass': WasteInfo(
-    key: 'metal_glass',
-    title: 'Kim loại / Thuỷ tinh',
-    subtitle: 'Lon nước, hộp thiếc, chai lọ thuỷ tinh…',
+  'metal': WasteInfo(
+    key: 'metal',
+    title: 'Kim loại',
+    subtitle: 'Lon nước, hộp thiếc, dao kéo hỏng, linh kiện kim loại…',
     recyclable: true,
-    chips: const ['Cứng', 'Phản chiếu'],
+    chips: const ['Cứng', 'Tái chế'],
     accent: const Color(0xFF3F51B5),
     steps: const [
       WasteStep(
@@ -504,31 +526,31 @@ final Map<String, WasteInfo> kWasteKB = {
       ),
     ],
   ),
-  'inorganic_other': WasteInfo(
-    key: 'inorganic_other',
-    title: 'Vô cơ khác',
-    subtitle: 'Gạch đá, sành sứ, cao su, xốp…',
-    recyclable: false,
-    chips: const ['Không phân huỷ', 'Khác'],
+  'rubber_tire': WasteInfo(
+    key: 'rubber_tire',
+    title: 'Cao su / Lốp xe',
+    subtitle: 'Lốp xe máy/ô tô, giày dép cao su, đệm cao su…',
+    recyclable: true,
+    chips: const ['Tái chế đặc biệt', 'Kênh chuyên dụng'],
     accent: const Color(0xFF37474F),
     steps: const [
       WasteStep(
-        icon: Icons.category_outlined,
+        icon: Icons.tire_repair_outlined,
         iconBg: Color(0xFFF2F6F4),
-        title: 'Phân loại riêng',
-        desc: 'Tách khỏi rác tái chế và rác hữu cơ.',
+        title: 'Tách riêng',
+        desc: 'Không bỏ vào thùng rác sinh hoạt. Cao su cần xử lý riêng.',
       ),
       WasteStep(
-        icon: Icons.shopping_bag_outlined,
+        icon: Icons.water_drop_outlined,
         iconBg: Color(0xFFEAF2FF),
-        title: 'Đóng gói',
-        desc: 'Đóng gói gọn (đặc biệt vật sắc nhọn) để tránh gây thương tích.',
+        title: 'Đổ nước đọng, làm sạch sơ bộ',
+        desc: 'Đổ bỏ nước đọng trong lốp và gỡ bụi bùn bám.',
       ),
       WasteStep(
-        icon: Icons.delete_outline,
-        iconBg: Color(0xFFFFF2DE),
-        title: 'Xử lý theo rác còn lại',
-        desc: 'Bỏ theo rác sinh hoạt còn lại/địa phương quy định. Với đồ vỡ/sắc, luôn bọc kín trước khi bỏ.',
+        icon: Icons.location_on_outlined,
+        iconBg: Color(0xFFF2EFFA),
+        title: 'Mang đến điểm thu gom chuyên dụng',
+        desc: 'Garage/tiệm sửa xe, cơ sở tái chế cao su, hoặc điểm thu gom rác cồng kềnh.',
       ),
     ],
   ),
@@ -563,5 +585,5 @@ final Map<String, WasteInfo> kWasteKB = {
 };
 
 WasteInfo wasteInfoForKey(String key) {
-  return kWasteKB[key] ?? kWasteKB['inorganic_other']!;
+  return kWasteKB[key] ?? kWasteKB['rubber_tire']!;
 }
