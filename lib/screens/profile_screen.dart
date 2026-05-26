@@ -351,6 +351,7 @@ class _HistoryRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const green = Color(0xFF2D1676);
+    final sign = e.points >= 0 ? '+' : '';
     return ListTile(
       dense: true,
       contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
@@ -358,12 +359,12 @@ class _HistoryRow extends StatelessWidget {
         width: 38,
         height: 38,
         decoration: BoxDecoration(color: green.withOpacity(0.16), shape: BoxShape.circle),
-        child: const Icon(Icons.add, color: green),
+        child: Icon(e.points >= 0 ? Icons.add : Icons.remove, color: green),
       ),
       title: Text(e.title, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
       subtitle: Text(_format(e.at), style: const TextStyle(color: Colors.white54)),
       trailing: Text(
-        '+${e.points}',
+        '$sign${e.points}',
         style: const TextStyle(color: green, fontWeight: FontWeight.w900, fontSize: 16),
       ),
     );

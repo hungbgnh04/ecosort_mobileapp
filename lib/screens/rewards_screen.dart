@@ -21,6 +21,7 @@ class _RewardsScreenState extends State<RewardsScreen> {
   List<RankingUser> _ranking = const [];
   String _rankingRange = 'all';
   final Set<String> _claimingMissionIds = <String>{};
+  final Set<String> _redeemingIds = <String>{};
   bool _loading = true;
   String? _error;
 
@@ -71,7 +72,7 @@ class _RewardsScreenState extends State<RewardsScreen> {
       if (!mounted) return;
       setState(() {
         _loading = false;
-        _error = 'Không thể tải Rewards: $e';
+        _error = 'Không thể tải Điểm thưởng: $e';
       });
     }
   }
@@ -129,6 +130,70 @@ class _RewardsScreenState extends State<RewardsScreen> {
 
   int _scoreFor(RankingUser u) => u.pointsForRange(_rankingRange);
 
+  int get _availablePoints => _summary.totalPoints > 0 ? _summary.totalPoints : _points;
+
+  Future<void> _redeemContribution(_ContributionItem item) async {
+    if (_redeemingIds.contains(item.id)) return;
+    final balance = _availablePoints;
+    if (balance < item.cost) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Bạn cần thêm ${item.cost - balance} điểm để đổi mục này')),
+      );
+      return;
+    }
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        title: Text('Đổi ${item.cost} điểm?'),
+        content: Text('${item.title}\n\n${item.description}'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Hủy')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Xác nhận')),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    setState(() => _redeemingIds.add(item.id));
+    try {
+      if (_uid != null) {
+        await RewardsFirestoreService.instance.redeemContribution(
+          points: item.cost,
+          title: item.title,
+          description: item.description,
+        );
+        if (_summary.totalPoints > _points) {
+          await PointsService.instance.cacheTotal(_summary.totalPoints);
+        }
+      }
+      final (spent, _) = await PointsService.instance.spendPoints(
+        id: 'redeem:${item.id}:${DateTime.now().millisecondsSinceEpoch}',
+        title: 'Đổi điểm: ${item.title}',
+        points: item.cost,
+      );
+      if (!mounted) return;
+      if (spent == 0) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Không đủ điểm để đổi mục này')),
+        );
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Đã đổi ${item.cost} điểm cho "${item.title}"')),
+        );
+        await _load();
+      }
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Không thể đổi điểm lúc này: $e')),
+      );
+    } finally {
+      if (mounted) setState(() => _redeemingIds.remove(item.id));
+    }
+  }
+
   Widget _buildMissionsTab() {
     const cardBg = Color(0xFFF2EFFA);
     return RefreshIndicator(
@@ -136,6 +201,13 @@ class _RewardsScreenState extends State<RewardsScreen> {
       child: ListView(
         padding: const EdgeInsets.fromLTRB(18, 14, 18, 24),
         children: [
+          _ImpactHeader(
+            points: _summary.totalPoints > 0 ? _summary.totalPoints : _points,
+            completedToday: _missionDoneToday(),
+            dailyTotal: _daily.length,
+            streak: _streak,
+          ),
+          const SizedBox(height: 14),
           Row(
             children: [
               Expanded(
@@ -226,34 +298,85 @@ class _RewardsScreenState extends State<RewardsScreen> {
   }
 
   Widget _buildRedeemTab() {
-    const cardBg = Color(0xFFF2EFFA);
-    final items = const [
-      ('Voucher cây xanh', 200),
-      ('Bình nước tái sử dụng', 350),
-      ('Túi canvas ECOMeSort', 500),
+    final contributionItems = const [
+      _ContributionItem(
+        id: 'native_tree',
+        title: 'Góp cây bản địa',
+        cost: 200,
+        description: 'Quy đổi thành lượt đóng góp cho hoạt động trồng và chăm sóc cây.',
+        icon: Icons.park_rounded,
+      ),
+      _ContributionItem(
+        id: 'battery_dropoff',
+        title: 'Hỗ trợ điểm thu gom pin',
+        cost: 350,
+        description: 'Dành điểm để mở rộng hộp thu pin/ắc quy tại trường học, văn phòng.',
+        icon: Icons.battery_charging_full_rounded,
+      ),
+      _ContributionItem(
+        id: 'sorting_bags',
+        title: 'Tài trợ túi phân loại rác',
+        cost: 500,
+        description: 'Hỗ trợ bộ túi phân loại cho hộ gia đình mới bắt đầu phân loại tại nguồn.',
+        icon: Icons.inventory_2_rounded,
+      ),
     ];
+    final balance = _availablePoints;
     return ListView(
       padding: const EdgeInsets.fromLTRB(18, 14, 18, 24),
       children: [
-        for (final item in items)
+        Container(
+          margin: const EdgeInsets.only(bottom: 12),
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: const Color(0xFFF2EFFA),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: const Color(0xFFE7E1F4)),
+          ),
+          child: Row(
+            children: [
+              const Icon(Icons.account_balance_wallet_rounded, color: Color(0xFF2D1676)),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'Bạn có $balance điểm xanh để quy đổi',
+                  style: const TextStyle(fontWeight: FontWeight.w900),
+                ),
+              ),
+            ],
+          ),
+        ),
+        for (final item in contributionItems)
           Container(
             margin: const EdgeInsets.only(bottom: 10),
             padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(color: cardBg, borderRadius: BorderRadius.circular(16)),
+            decoration: BoxDecoration(
+              color: const Color(0xFFEAF7EF),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: const Color(0xFFCBE8D6)),
+            ),
             child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Icon(Icons.card_giftcard_rounded),
+                Icon(item.icon, color: const Color(0xFF1F8A5B)),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(item.$1, style: const TextStyle(fontWeight: FontWeight.w800)),
-                      Text('${item.$2} điểm'),
+                      Text(item.title, style: const TextStyle(fontWeight: FontWeight.w900)),
+                      const SizedBox(height: 4),
+                      Text(item.description, style: const TextStyle(color: Color(0xFF4B635A), height: 1.3)),
+                      const SizedBox(height: 6),
+                      Text('${item.cost} điểm xanh', style: const TextStyle(fontWeight: FontWeight.w800)),
                     ],
                   ),
                 ),
-                OutlinedButton(onPressed: null, child: const Text('Sắp ra mắt')),
+                const SizedBox(width: 8),
+                FilledButton(
+                  onPressed: _redeemingIds.contains(item.id) ? null : () => _redeemContribution(item),
+                  child: Text(_redeemingIds.contains(item.id) ? 'Đang đổi...' : 'Đổi'),
+                ),
               ],
             ),
           ),
@@ -423,6 +546,114 @@ class _MissionSection extends StatelessWidget {
   }
 }
 
+class _ContributionItem {
+  final String id;
+  final String title;
+  final int cost;
+  final String description;
+  final IconData icon;
+
+  const _ContributionItem({
+    required this.id,
+    required this.title,
+    required this.cost,
+    required this.description,
+    required this.icon,
+  });
+}
+
+class _ImpactHeader extends StatelessWidget {
+  final int points;
+  final int completedToday;
+  final int dailyTotal;
+  final int streak;
+
+  const _ImpactHeader({
+    required this.points,
+    required this.completedToday,
+    required this.dailyTotal,
+    required this.streak,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    const ink = Color(0xFF102A2D);
+    const green = Color(0xFF1F8A5B);
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
+      decoration: BoxDecoration(
+        color: const Color(0xFFEAF7EF),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: const Color(0xFFCBE8D6)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 42,
+                height: 42,
+                decoration: const BoxDecoration(color: green, shape: BoxShape.circle),
+                child: const Icon(Icons.volunteer_activism_rounded, color: Colors.white, size: 22),
+              ),
+              const SizedBox(width: 12),
+              const Expanded(
+                child: Text(
+                  'Điểm xanh = đóng góp môi trường',
+                  style: TextStyle(color: ink, fontSize: 18, fontWeight: FontWeight.w900),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            'Ưu tiên các hành động có tác động thật: phân loại đúng, làm sạch vật liệu tái chế và cách ly rác nguy hại.',
+            style: TextStyle(color: Color(0xFF365E52), height: 1.35, fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              _ImpactPill(icon: Icons.eco_rounded, label: '$points điểm xanh'),
+              _ImpactPill(icon: Icons.task_alt_rounded, label: '$completedToday/$dailyTotal hôm nay'),
+              _ImpactPill(icon: Icons.local_fire_department_rounded, label: '$streak ngày liên tục'),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ImpactPill extends StatelessWidget {
+  final IconData icon;
+  final String label;
+
+  const _ImpactPill({required this.icon, required this.label});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.78),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: const Color(0xFFCBE8D6)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 15, color: const Color(0xFF1F8A5B)),
+          const SizedBox(width: 6),
+          Text(label, style: const TextStyle(fontWeight: FontWeight.w800, color: Color(0xFF21433A), fontSize: 12)),
+        ],
+      ),
+    );
+  }
+}
+
 class _MissionCard extends StatelessWidget {
   final UserMission mission;
   final bool claiming;
@@ -457,7 +688,7 @@ class _MissionCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              const Icon(Icons.task_alt_rounded, size: 20),
+              _MissionIcon(name: mission.icon),
               const SizedBox(width: 8),
               Expanded(child: Text(mission.title, style: const TextStyle(fontWeight: FontWeight.w800))),
               Container(
@@ -472,6 +703,34 @@ class _MissionCard extends StatelessWidget {
           ),
           const SizedBox(height: 4),
           Text(mission.description),
+          if (mission.impactLabel.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                color: const Color(0xFFEAF7EF),
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(color: const Color(0xFFCBE8D6)),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.eco_rounded, size: 14, color: Color(0xFF1F8A5B)),
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: Text(
+                      mission.impactLabel,
+                      style: const TextStyle(
+                        color: Color(0xFF1F6F4A),
+                        fontWeight: FontWeight.w800,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
           const SizedBox(height: 8),
           LinearProgressIndicator(value: progress, minHeight: 8, borderRadius: BorderRadius.circular(999)),
           const SizedBox(height: 6),
@@ -494,6 +753,32 @@ class _MissionCard extends StatelessWidget {
   }
 }
 
+class _MissionIcon extends StatelessWidget {
+  final String name;
+
+  const _MissionIcon({required this.name});
+
+  @override
+  Widget build(BuildContext context) {
+    final icon = switch (name) {
+      'scan' => Icons.document_scanner_rounded,
+      'feedback' => Icons.fact_check_rounded,
+      'recycle' || 'learn' => Icons.recycling_rounded,
+      'hazard' => Icons.warning_amber_rounded,
+      _ => Icons.task_alt_rounded,
+    };
+    return Container(
+      width: 28,
+      height: 28,
+      decoration: BoxDecoration(
+        color: const Color(0xFFEAF7EF),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Icon(icon, size: 17, color: const Color(0xFF1F8A5B)),
+    );
+  }
+}
+
 class _RankingListItem extends StatelessWidget {
   final RankingUser user;
   final int rank;
@@ -507,7 +792,7 @@ class _RankingListItem extends StatelessWidget {
     required this.isMe,
   });
 
-  static const _medals = ['🥇', '🥈', '🥉'];
+  static const _medals = ['\u{1F947}', '\u{1F948}', '\u{1F949}'];
   static const _medalColors = [
     Color(0xFFFFD700),
     Color(0xFFB0B8C1),

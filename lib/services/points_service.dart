@@ -106,6 +106,12 @@ class PointsService {
     return prefs.getInt(_kTotalPoints) ?? 0;
   }
 
+  Future<void> cacheTotal(int total) async {
+    if (total < 0) return;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt(_kTotalPoints, total);
+  }
+
   Future<List<PointsEvent>> getHistory({int limit = 30}) async {
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getString(_kHistory);
@@ -213,6 +219,32 @@ class PointsService {
         id: id,
         title: title,
         points: points,
+        at: DateTime.now(),
+      ),
+    );
+    return (points, nextTotal);
+  }
+
+  /// Spend points in a reward/redemption flow and keep local history consistent.
+  /// Returns (spentPoints, newTotal). If points are insufficient, spentPoints is 0.
+  Future<(int spent, int total)> spendPoints({
+    required String id,
+    required String title,
+    required int points,
+  }) async {
+    final prefs = await SharedPreferences.getInstance();
+    final currentTotal = prefs.getInt(_kTotalPoints) ?? 0;
+    if (points <= 0 || currentTotal < points) {
+      return (0, currentTotal);
+    }
+
+    final nextTotal = currentTotal - points;
+    await prefs.setInt(_kTotalPoints, nextTotal);
+    await _appendHistory(
+      PointsEvent(
+        id: id,
+        title: title,
+        points: -points,
         at: DateTime.now(),
       ),
     );

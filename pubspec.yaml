@@ -72,4 +72,5 @@ flutter:
     - assets/models/last.onnx
     - assets/models/ecosort_transport_model.onnx
     - assets/images/
+    - assets/images/guide_steps/
     - assets/icons/

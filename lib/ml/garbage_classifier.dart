@@ -186,8 +186,13 @@ class GarbageClassifier {
     if (decoded0 == null) throw Exception('Không decode được ảnh.');
 
     final baked = img.bakeOrientation(decoded0);
-    final resized = img.copyResize(baked, width: _inW, height: _inH);
+    return predictProbsFromDecodedImage(baked);
+  }
 
+  Future<List<double>> predictProbsFromDecodedImage(img.Image image) async {
+    await load();
+
+    final resized = img.copyResize(image, width: _inW, height: _inH);
     final input = _buildInputFromRgbImage(resized);
     final raw = await _run(input);
 
@@ -201,6 +206,22 @@ class GarbageClassifier {
     // Clamp về 6 class nếu output dài hơn
     final out = probs.length > labelsVi.length ? probs.sublist(0, labelsVi.length) : probs;
     return out;
+  }
+
+  Future<GarbagePrediction> predictFromDecodedImage(img.Image image) async {
+    final probs = await predictProbsFromDecodedImage(image);
+
+    int best = 0;
+    for (int i = 1; i < probs.length; i++) {
+      if (probs[i] > probs[best]) best = i;
+    }
+
+    return GarbagePrediction(
+      index: best,
+      label: best < labelsVi.length ? labelsVi[best] : 'Unknown',
+      confidence: probs[best],
+      probs: probs,
+    );
   }
 
   Future<GarbagePrediction> predictFromImageBytes(Uint8List bytes) async {

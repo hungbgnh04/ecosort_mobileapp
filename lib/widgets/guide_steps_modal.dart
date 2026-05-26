@@ -2,10 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../data/waste_guides.dart';
 
-/// Modal hướng dẫn xử lý theo từng bước.
-///
-/// v2: Đồng bộ theme với toàn dự án (light + UTC purple),
-/// tránh giao diện neon/dark khác biệt.
+/// Modal hướng dẫn xử lý theo từng bước, dùng icon card đồng bộ với màn hình kết quả.
 class GuideStepsModal extends StatefulWidget {
   final WasteGuide guide;
   final Future<void> Function(int earnedPoints) onFinish;
@@ -21,7 +18,6 @@ class GuideStepsModal extends StatefulWidget {
 }
 
 class _GuideStepsModalState extends State<GuideStepsModal> {
-  final PageController _controller = PageController();
   int _index = 0;
   int _earned = 0;
 
@@ -38,18 +34,17 @@ class _GuideStepsModalState extends State<GuideStepsModal> {
     }
 
     setState(() => _index++);
-    _controller.nextPage(duration: const Duration(milliseconds: 220), curve: Curves.easeOut);
   }
 
   @override
   Widget build(BuildContext context) {
     final primary = Theme.of(context).colorScheme.primary;
     const border = Color(0xFFE7E1F4);
-
+    final maxDialogHeight = MediaQuery.of(context).size.height - 48;
     final steps = widget.guide.steps;
     final step = steps[_index];
 
-    Widget stepBodyText(String text, {TextAlign align = TextAlign.left}) {
+    Widget bodyText(String text) {
       final lines = text.split('\n');
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -59,12 +54,11 @@ class _GuideStepsModalState extends State<GuideStepsModal> {
               padding: const EdgeInsets.only(bottom: 6),
               child: Text(
                 line,
-                textAlign: align,
                 style: const TextStyle(
                   fontSize: 16,
                   height: 1.45,
-                  color: Color(0xFF334155),
-                  fontWeight: FontWeight.w500,
+                  color: Color(0xFF6B6B72),
+                  fontWeight: FontWeight.w700,
                 ),
               ),
             ),
@@ -91,119 +85,92 @@ class _GuideStepsModalState extends State<GuideStepsModal> {
       );
     }
 
-    Widget hero(GuideStep s) {
-      final asset = s.imageAsset;
+    Widget stepIcon({double size = 54, double iconSize = 31, double radius = 16}) {
+      return Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          color: step.iconBg ?? _fallbackIconBg(widget.guide.category, _index),
+          borderRadius: BorderRadius.circular(radius),
+          border: Border.all(color: const Color(0xFFD8D2E8)),
+        ),
+        child: Icon(
+          step.icon ?? _fallbackIcon(widget.guide.category, _index),
+          size: iconSize,
+          color: const Color(0xFF111827),
+        ),
+      );
+    }
 
+    Widget iconFrame() {
       return Container(
         width: double.infinity,
-        height: 240,
+        height: MediaQuery.of(context).size.height < 720 ? 150 : 190,
         decoration: BoxDecoration(
+          color: Colors.white,
           borderRadius: BorderRadius.circular(22),
-          color: const Color(0xFFFAFAFC),
           border: Border.all(color: border),
         ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(22),
-          child: asset == null
-              ? Center(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.recycling, size: 72, color: const Color(0xFF2D1676)),
-                      const SizedBox(height: 10),
-                      const Text(
-                        'Minh hoạ',
-                        style: TextStyle(
-                          color: Color(0xFF64748B),
-                          fontSize: 11,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 1.2,
-                        ),
-                      ),
-                    ],
-                  ),
-                )
-              : Image.asset(
-                  asset,
-                  fit: BoxFit.cover,
-                  errorBuilder: (_, __, ___) => Center(
-                    child: Text(
-                      'Không load được ảnh\n$asset',
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(color: Color(0xFF6B7280), fontWeight: FontWeight.w800),
-                    ),
-                  ),
-                ),
+        child: Center(
+          child: stepIcon(size: 94, iconSize: 54, radius: 24),
         ),
       );
     }
 
-    Widget lastStepBody() {
-      return Column(
-        children: [
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            decoration: BoxDecoration(
-              color: primary.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(999),
-              border: Border.all(color: primary.withValues(alpha: 0.22)),
-            ),
-            child: const Text(
-              'HOÀN THÀNH',
-              style: TextStyle(
-                color: Color(0xFF2D1676),
-                fontSize: 11,
-                fontWeight: FontWeight.w900,
-                letterSpacing: 1.2,
-              ),
-            ),
+    Widget completionPill() {
+      if (!_isLast) return const SizedBox.shrink();
+      return Padding(
+        padding: const EdgeInsets.only(top: 12),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          decoration: BoxDecoration(
+            color: const Color(0xFFFFC107).withValues(alpha: 0.14),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: const Color(0xFFFFC107).withValues(alpha: 0.20)),
           ),
-          const SizedBox(height: 10),
-          Text(
-            step.title,
-            textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: Colors.black),
-          ),
-          const SizedBox(height: 8),
-          stepBodyText(step.body, align: TextAlign.left),
-          const SizedBox(height: 14),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-            decoration: BoxDecoration(
-              color: const Color(0xFFFFC107).withValues(alpha: 0.14),
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: const Color(0xFFFFC107).withValues(alpha: 0.20)),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(Icons.stars_rounded, color: const Color(0xFFFFC107).withValues(alpha: 0.95)),
-                const SizedBox(width: 8),
-                Text(
-                  '+$_earned Điểm thưởng Xanh',
-                  style: TextStyle(
-                    color: const Color(0xFFFFC107).withValues(alpha: 0.95),
-                    fontWeight: FontWeight.w900,
-                  ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.stars_rounded, color: const Color(0xFFFFC107).withValues(alpha: 0.95)),
+              const SizedBox(width: 8),
+              Text(
+                '+$_earned Điểm thưởng Xanh',
+                style: TextStyle(
+                  color: const Color(0xFFFFC107).withValues(alpha: 0.95),
+                  fontWeight: FontWeight.w900,
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
-        ],
+        ),
       );
     }
 
-    Widget normalStepBody() {
-      return Column(
-        children: [
-          Text(
-            step.title,
-            textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: Colors.black),
-          ),
-          const SizedBox(height: 8),
-          stepBodyText(step.body, align: TextAlign.left),
-        ],
+    Widget stepCard() {
+      return Container(
+        padding: const EdgeInsets.fromLTRB(16, 18, 16, 18),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(22),
+          border: Border.all(color: border),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              step.title,
+              style: const TextStyle(
+                fontSize: 21,
+                height: 1.22,
+                fontWeight: FontWeight.w900,
+                color: Color(0xFF111111),
+              ),
+            ),
+            const SizedBox(height: 8),
+            bodyText(step.body),
+            completionPill(),
+          ],
+        ),
       );
     }
 
@@ -220,9 +187,9 @@ class _GuideStepsModalState extends State<GuideStepsModal> {
           Center(
             child: Container(
               width: MediaQuery.of(context).size.width - 34,
-              constraints: const BoxConstraints(maxWidth: 420),
+              constraints: BoxConstraints(maxWidth: 420, maxHeight: maxDialogHeight),
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: const Color(0xFFFCF8FF),
                 borderRadius: BorderRadius.circular(26),
                 border: Border.all(color: border),
                 boxShadow: [
@@ -253,27 +220,22 @@ class _GuideStepsModalState extends State<GuideStepsModal> {
                       ],
                     ),
                     const SizedBox(height: 8),
-
-                    hero(step),
-                    const SizedBox(height: 14),
-
-                    Container(
-                      padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFFAFAFC),
-                        borderRadius: BorderRadius.circular(22),
-                        border: Border.all(color: border),
-                      ),
-                      child: Column(
-                        children: [
-                          if (_isLast) lastStepBody() else normalStepBody(),
-                        ],
+                    Flexible(
+                      child: SingleChildScrollView(
+                        padding: const EdgeInsets.only(bottom: 4),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            iconFrame(),
+                            const SizedBox(height: 14),
+                            stepCard(),
+                          ],
+                        ),
                       ),
                     ),
                     const SizedBox(height: 12),
                     dots(),
                     const SizedBox(height: 12),
-
                     SizedBox(
                       width: double.infinity,
                       height: 52,
@@ -301,4 +263,94 @@ class _GuideStepsModalState extends State<GuideStepsModal> {
       ),
     );
   }
+}
+
+IconData _fallbackIcon(WasteCategory category, int index) {
+  final icons = switch (category) {
+    WasteCategory.hazardous => [
+        Icons.warning_amber_rounded,
+        Icons.block,
+        Icons.inventory_2_outlined,
+        Icons.label_outline,
+        Icons.shield_outlined,
+        Icons.location_on_outlined,
+      ],
+    WasteCategory.metal => [
+        Icons.search,
+        Icons.water_drop_outlined,
+        Icons.compress,
+        Icons.shield_outlined,
+        Icons.recycling,
+      ],
+    WasteCategory.organic => [
+        Icons.remove_circle_outline,
+        Icons.water_drop_outlined,
+        Icons.delete_outline,
+        Icons.compost,
+      ],
+    WasteCategory.paperCarton => [
+        Icons.dry,
+        Icons.fact_check_outlined,
+        Icons.unfold_more,
+        Icons.recycling,
+      ],
+    WasteCategory.plastic => [
+        Icons.water_drop_outlined,
+        Icons.cleaning_services_outlined,
+        Icons.compress,
+        Icons.recycling,
+      ],
+    WasteCategory.rubberTire => [
+        Icons.tire_repair_outlined,
+        Icons.water_drop_outlined,
+        Icons.inventory_2_outlined,
+        Icons.location_on_outlined,
+      ],
+  };
+  return icons[index % icons.length];
+}
+
+Color _fallbackIconBg(WasteCategory category, int index) {
+  final colors = switch (category) {
+    WasteCategory.hazardous => [
+        const Color(0xFFFFE8E8),
+        const Color(0xFFFFF2DE),
+        const Color(0xFFF2F6F4),
+        const Color(0xFFFFF2DE),
+        const Color(0xFFEAF2FF),
+        const Color(0xFFF2EFFA),
+      ],
+    WasteCategory.metal => [
+        const Color(0xFFF2F6F4),
+        const Color(0xFFEAF2FF),
+        const Color(0xFFFFF2DE),
+        const Color(0xFFFFE8E8),
+        const Color(0xFFF2EFFA),
+      ],
+    WasteCategory.organic => [
+        const Color(0xFFE9F7EE),
+        const Color(0xFFEAF2FF),
+        const Color(0xFFFFF2DE),
+        const Color(0xFFF2EFFA),
+      ],
+    WasteCategory.paperCarton => [
+        const Color(0xFFF2EFFA),
+        const Color(0xFFF2F6F4),
+        const Color(0xFFFFF2DE),
+        const Color(0xFFEAF2FF),
+      ],
+    WasteCategory.plastic => [
+        const Color(0xFFEAF2FF),
+        const Color(0xFFF2F6F4),
+        const Color(0xFFFFF2DE),
+        const Color(0xFFF2EFFA),
+      ],
+    WasteCategory.rubberTire => [
+        const Color(0xFFF2F6F4),
+        const Color(0xFFEAF2FF),
+        const Color(0xFFFFF2DE),
+        const Color(0xFFF2EFFA),
+      ],
+  };
+  return colors[index % colors.length];
 }

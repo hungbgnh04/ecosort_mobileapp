@@ -57,6 +57,7 @@ class _ScanCameraScreenState extends State<ScanCameraScreen> {
   @override
   void initState() {
     super.initState();
+    unawaited(GarbageClassifier.instance.load().catchError((_) {}));
     _initCamera();
   }
 
@@ -81,7 +82,7 @@ class _ScanCameraScreenState extends State<ScanCameraScreen> {
 
     final controller = CameraController(
       back,
-      ResolutionPreset.high,
+      ResolutionPreset.medium,
       enableAudio: false,
       imageFormatGroup: ImageFormatGroup.yuv420,
     );
@@ -242,16 +243,17 @@ class _ScanCameraScreenState extends State<ScanCameraScreen> {
     required String imagePath,
     required String source,
     double? qualityScore,
+    img.Image? decodedImage,
   }) async {
     // Run model then show result
     try {
-      final pred = await GarbageClassifier.instance.predictFromImageBytes(bytes);
+      final pred = decodedImage == null
+          ? await GarbageClassifier.instance.predictFromImageBytes(bytes)
+          : await GarbageClassifier.instance.predictFromDecodedImage(decodedImage);
       final top2 = GarbageClassifier.instance.topK(pred.probs, k: 2);
 
       // Best-effort mission event tracking.
-      try {
-        await RewardsFirestoreService.instance.onWasteScanned();
-      } catch (_) {}
+      unawaited(RewardsFirestoreService.instance.onWasteScanned().catchError((_) {}));
 
       if (!mounted) return;
       Navigator.push(
@@ -335,19 +337,30 @@ class _ScanCameraScreenState extends State<ScanCameraScreen> {
       final h = cropRect.height.round().clamp(1, decoded.height - y);
 
       final cropped = img.copyCrop(decoded, x: x, y: y, width: w, height: h);
-      final croppedBytes = Uint8List.fromList(img.encodeJpg(cropped, quality: 95));
+      final croppedBytes = Uint8List.fromList(img.encodeJpg(cropped, quality: 82));
 
       // Lưu tạm ra file
       final dir = await getTemporaryDirectory();
       final outPath = '${dir.path}/camera_crop_${DateTime.now().millisecondsSinceEpoch}.jpg';
-      final outFile = await File(outPath).writeAsBytes(croppedBytes, flush: true);
+      final writeFuture = File(outPath).writeAsBytes(croppedBytes, flush: false);
+      final predFuture = GarbageClassifier.instance.predictFromDecodedImage(cropped);
+      final outFile = await writeFuture;
+      final pred = await predFuture;
+      final top2 = GarbageClassifier.instance.topK(pred.probs, k: 2);
+      unawaited(RewardsFirestoreService.instance.onWasteScanned().catchError((_) {}));
 
       if (!mounted) return;
-      await _goNextAfterProcessed(
-        bytes: croppedBytes,
-        imagePath: outFile.path,
-        source: 'camera',
-        qualityScore: null,
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => WasteResultScreen(
+            predictedKey: GarbageClassifier.keys[pred.index],
+            predictedLabel: pred.label,
+            confidence: pred.confidence,
+            top2: top2,
+            imagePath: outFile.path,
+          ),
+        ),
       );
     } catch (e) {
       if (!mounted) return;
@@ -452,7 +465,7 @@ class _ScanCameraScreenState extends State<ScanCameraScreen> {
       final cropped = await ImageCropper().cropImage(
         sourcePath: sourcePath,
         compressFormat: ImageCompressFormat.jpg,
-        compressQuality: 95,
+        compressQuality: 85,
         uiSettings: [
           AndroidUiSettings(
             toolbarTitle: 'Crop ảnh',
@@ -489,7 +502,7 @@ class _ScanCameraScreenState extends State<ScanCameraScreen> {
     if (_busy) return;
 
     final picker = ImagePicker();
-    final xfile = await picker.pickImage(source: ImageSource.gallery, imageQuality: 95);
+    final xfile = await picker.pickImage(source: ImageSource.gallery, imageQuality: 85);
     if (xfile == null) return;
 
     setState(() => _busy = true);
@@ -509,7 +522,9 @@ class _ScanCameraScreenState extends State<ScanCameraScreen> {
       // Lưu tạm ra file để bạn dùng imagePath như cũ
       final dir = await getTemporaryDirectory();
       final outPath = '${dir.path}/cropped_${DateTime.now().millisecondsSinceEpoch}.jpg';
-      final outFile = File(outPath)..writeAsBytesSync(croppedBytes);
+      final writeFuture = File(outPath).writeAsBytes(croppedBytes, flush: false);
+      final decoded = img.decodeImage(croppedBytes);
+      final outFile = await writeFuture;
 
       if (!mounted) return;
       await _goNextAfterProcessed(
@@ -517,6 +532,7 @@ class _ScanCameraScreenState extends State<ScanCameraScreen> {
         imagePath: outFile.path,
         source: 'gallery',
         qualityScore: null,
+        decodedImage: decoded == null ? null : img.bakeOrientation(decoded),
       );
     } catch (e) {
       if (!mounted) return;

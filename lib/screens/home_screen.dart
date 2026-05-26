@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../data/waste_guides.dart';
 import '../services/points_service.dart';
 import '../services/user_profile_service.dart';
+import 'community_screen.dart';
 import 'map_screen.dart';
 import 'profile_screen.dart';
 import 'rewards_screen.dart';
@@ -178,7 +179,7 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
 
               const SizedBox(height: 18),
-              const Text('Tính năng sắp ra mắt', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w900)),
+              const Text('Cộng đồng & bản đồ', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w900)),
               const SizedBox(height: 10),
               GridView.count(
                 shrinkWrap: true,
@@ -188,47 +189,30 @@ class _HomeScreenState extends State<HomeScreen> {
                 mainAxisSpacing: 12,
                 childAspectRatio: 1.05,
                 children: [
-                  Stack(
-                    children: [
-                      _QuickActionCard(
-                        title: 'Hội nhóm',
-                        subtitle: 'Tạo nhóm • Bảng xếp hạng',
-                        icon: Icons.groups_rounded,
-                        bg: const Color(0xFFF2EFFA),
-                        iconColor: const Color(0xFF2D1676),
-                        onTap: () {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(content: Text('Hội nhóm đang được phát triển.')),
-                          );
-                        },
-                      ),
-                      const Positioned(
-                        top: 10,
-                        right: 10,
-                        child: IgnorePointer(child: _ComingSoonBadge()),
-                      ),
-                    ],
+                  _QuickActionCard(
+                    title: 'Hội nhóm',
+                    subtitle: 'Tham gia nhóm • Thi đua xanh',
+                    icon: Icons.groups_rounded,
+                    bg: const Color(0xFFF2EFFA),
+                    iconColor: const Color(0xFF2D1676),
+                    onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CommunityScreen())),
                   ),
-                  Stack(
-                    children: [
-                      _QuickActionCard(
-                        title: 'Map nâng cao',
-                        subtitle: 'Gần bạn • Lọc theo loại rác',
-                        icon: Icons.map_outlined,
-                        bg: const Color(0xFFEAF6FF),
-                        iconColor: const Color(0xFF1976D2),
-                        onTap: () {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(content: Text('Bản đồ nâng cao đang được phát triển.')),
-                          );
-                        },
+                  _QuickActionCard(
+                    title: 'Map nâng cao',
+                    subtitle: 'Gần bạn • Lọc theo loại rác',
+                    icon: Icons.map_outlined,
+                    bg: const Color(0xFFEAF6FF),
+                    iconColor: const Color(0xFF1976D2),
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const MapScreen(
+                          title: 'Bản đồ thu gom nâng cao',
+                          source: 'home_advanced',
+                          highlightNearest: true,
+                        ),
                       ),
-                      const Positioned(
-                        top: 10,
-                        right: 10,
-                        child: IgnorePointer(child: _ComingSoonBadge()),
-                      ),
-                    ],
+                    ),
                   ),
                 ],
               ),
@@ -342,23 +326,14 @@ class _HomeScreenState extends State<HomeScreen> {
 
     if (!mounted || selected == null) return;
 
-    final label = {
-      'hazardous': kHazardousGuide.title,
-      'metal': kMetalGuide.title,
-      'organic': kOrganicGuide.title,
-      'paper_carton': kPaperCartonGuide.title,
-      'plastic': kPlasticGuide.title,
-      'rubber_tire': kRubberTireGuide.title,
-    }[selected] ?? 'Hướng dẫn';
-
-    _openResult(context, key: selected, label: label, confidence: 1.0);
+    final guide = guideForKey(selected);
+    _openResult(context, key: selected, label: guide.title);
   }
 
   void _openResult(
     BuildContext context, {
     required String key,
     required String label,
-    required double confidence,
   }) {
     Navigator.push(
       context,
@@ -366,14 +341,14 @@ class _HomeScreenState extends State<HomeScreen> {
         builder: (_) => WasteResultScreen(
           predictedKey: key,
           predictedLabel: label,
-          confidence: confidence,
+          confidence: 1.0,
           imageAsset: 'assets/images/demo_bottle.webp',
+          allowGuideSteps: false,
         ),
       ),
     );
   }
 }
-
 class _Header extends StatelessWidget {
   final String name;
   final String? photoUrl;
@@ -688,6 +663,7 @@ class _HistoryTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final sign = e.points >= 0 ? '+' : '';
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
@@ -729,7 +705,7 @@ class _HistoryTile extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
                 Text(
-                  '+${e.points}',
+                  '$sign${e.points}',
                   maxLines: 1,
                   overflow: TextOverflow.clip,
                   style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: primary),
@@ -916,8 +892,6 @@ class _RankInfo {
     return const _RankInfo(name: 'Đồng', currentThreshold: 0, nextThreshold: 200, dotColor: Color(0xFF9CA3AF));
   }
 }
-
-
 class _ModelHint extends StatelessWidget {
   final double acc;
   final int trainN;
@@ -962,30 +936,3 @@ class _ModelHint extends StatelessWidget {
     );
   }
 }
-
-
-class _ComingSoonBadge extends StatelessWidget {
-  const _ComingSoonBadge({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(
-        color: const Color(0xFFEEF2FF), // very light indigo
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: const Color(0xFFE5E7EB)),
-      ),
-      child: const Text(
-        'SẮP RA MẮT',
-        style: TextStyle(
-          fontSize: 10,
-          fontWeight: FontWeight.w800,
-          letterSpacing: 0.6,
-          color: Color(0xFF6366F1),
-        ),
-      ),
-    );
-  }
-}
-

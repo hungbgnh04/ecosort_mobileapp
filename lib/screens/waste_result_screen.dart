@@ -6,7 +6,8 @@ import 'package:geolocator/geolocator.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import '../data/dropoff_points_hanoi.dart';
 import '../data/waste_knowledge.dart';
-import '../data/waste_guides.dart';
+import '../data/waste_guides.dart'
+    hide WasteGuidePreset, PersonalizedWasteGuide, presetsForKey, personalizedGuideFor;
 import '../ml/garbage_classifier.dart';
 import '../services/points_service.dart';
 import '../services/rewards_firestore_service.dart';
@@ -32,6 +33,7 @@ class WasteResultScreen extends StatefulWidget {
 
   /// Nếu bạn truyền từ camera/gallery: path file ảnh
   final String? imagePath;
+  final bool allowGuideSteps;
 
   const WasteResultScreen({
     super.key,
@@ -41,6 +43,7 @@ class WasteResultScreen extends StatefulWidget {
     this.top2,
     this.imageAsset,
     this.imagePath,
+    this.allowGuideSteps = true,
   });
 
   @override
@@ -52,8 +55,13 @@ class _WasteResultScreenState extends State<WasteResultScreen> {
 
   late String _finalKey;
   late String _finalLabel;
+  late WasteCondition _condition;
+  String? _selectedPresetId;
+  String? _selectedPresetLabel;
   bool _userCorrected = false;
   bool _wrongLabelTracked = false;
+  bool _submittingFeedback = false;
+  bool get _allowGuideSteps => widget.allowGuideSteps;
 
   // Dynamic nearest dropoff — resolved async after init.
   DropoffPoint? _nearestPoint;
@@ -66,6 +74,7 @@ class _WasteResultScreenState extends State<WasteResultScreen> {
     super.initState();
     _finalKey = widget.predictedKey;
     _finalLabel = widget.predictedLabel;
+    _condition = const WasteCondition();
     _loadNearestDropoff();
   }
 
@@ -130,8 +139,154 @@ class _WasteResultScreenState extends State<WasteResultScreen> {
     _loadNearestDropoff();
   }
 
+  void _resetPersonalization() {
+    setState(() {
+      _condition = const WasteCondition();
+      _selectedPresetId = null;
+      _selectedPresetLabel = null;
+    });
+  }
+
+  void _applyPreset(WasteGuidePreset preset) {
+    setState(() {
+      _condition = preset.condition;
+      _selectedPresetId = preset.id;
+      _selectedPresetLabel = preset.label;
+    });
+  }
+
+  Future<void> _openPersonalizationSheet() async {
+    final next = await _openConditionSheet(context, _finalKey, _condition);
+    if (next == null || !mounted) return;
+    setState(() {
+      _condition = next;
+      _selectedPresetId = null;
+      _selectedPresetLabel = next.isDefaultAuto ? null : 'Tùy chỉnh thủ công';
+    });
+  }
+
   Future<void> _openGuideSteps(BuildContext context, String key) async {
     final guide = guideForKey(key);
+    await _showGuideSteps(context, guide);
+  }
+
+  Future<void> _openPersonalizedGuideSteps(
+    BuildContext context,
+    PersonalizedWasteGuide personalized,
+  ) async {
+    final guide = WasteGuide(
+      id: 'guide_${_finalKey}_${_selectedPresetId ?? 'custom'}',
+      category: categoryForKey(_finalKey),
+      title: personalized.title,
+      summary: personalized.summary,
+      includes: [
+        personalized.recommendedBin,
+        ...personalized.warnings,
+      ],
+      steps: personalized.steps.asMap().entries
+          .map(
+            (entry) => GuideStep(
+              title: entry.value.title,
+              body: entry.value.desc,
+              points: 1,
+              icon: entry.value.icon,
+              iconBg: entry.value.iconBg,
+              imageAsset: entry.value.imageAsset ?? _guideStepImageForKey(_finalKey, entry.key),
+            ),
+          )
+          .toList(),
+    );
+    await _showGuideSteps(context, guide);
+  }
+
+  String? _guideStepImageForKey(String key, int index) {
+    const generated = 'assets/images/guide_steps';
+    const plasticSteps = [
+      '$generated/plastic_empty.png',
+      '$generated/plastic_rinse.png',
+      '$generated/plastic_crush.png',
+      '$generated/plastic_recycle.png',
+    ];
+    const oilSteps = [
+      '$generated/oil_no_drain.png',
+      '$generated/oil_tight_cap.png',
+      '$generated/oil_label.png',
+      '$generated/oil_collect.png',
+    ];
+    const organicSteps = [
+      '$generated/organic_separate.png',
+      '$generated/organic_drain.png',
+      '$generated/organic_tie_bag.png',
+      '$generated/organic_collect.png',
+    ];
+    const paperSteps = [
+      '$generated/paper_separate_dry.png',
+      '$generated/paper_clean_stack.png',
+      '$generated/paper_flatten.png',
+      '$generated/paper_bundle.png',
+      '$generated/paper_recycle.png',
+    ];
+    const metalSteps = [
+      '$generated/metal_clean.png',
+      '$generated/metal_clean.png',
+      '$generated/metal_crush.png',
+      '$generated/metal_wrap_sharp.png',
+      '$generated/metal_recycle.png',
+    ];
+    const hazardousSteps = [
+      '$generated/hazard_separate.png',
+      '$generated/hazard_no_break.png',
+      '$generated/hazard_pack.png',
+      '$generated/hazard_label.png',
+      '$generated/hazard_store.png',
+      '$generated/hazard_collect.png',
+    ];
+    const batterySteps = [
+      '$generated/battery_upright.png',
+      '$generated/battery_tape.png',
+      '$generated/battery_leak_check.png',
+      '$generated/battery_tray.png',
+      '$generated/battery_collect.png',
+    ];
+    const rubberSteps = [
+      '$generated/tire_ground.png',
+      '$generated/tire_drain.png',
+      '$generated/tire_stack.png',
+      '$generated/tire_stack.png',
+      '$generated/tire_collect.png',
+    ];
+
+    switch (key) {
+      case 'plastic':
+        if (_condition.materialHint == 'oil_container') {
+          return oilSteps[index % oilSteps.length];
+        }
+        return plasticSteps[index % plasticSteps.length];
+      case 'organic':
+        return organicSteps[index % organicSteps.length];
+      case 'paper_carton':
+        return paperSteps[index % paperSteps.length];
+      case 'metal':
+        return metalSteps[index % metalSteps.length];
+      case 'hazardous':
+        if (_condition.materialHint == 'vehicle_battery') {
+          return batterySteps[index % batterySteps.length];
+        }
+        if (_condition.materialHint == 'used_oil' || _condition.materialHint == 'oil_filter') {
+          return oilSteps[index % oilSteps.length];
+        }
+        return hazardousSteps[index % hazardousSteps.length];
+      case 'rubber_tire':
+        if (_condition.materialHint == 'contaminated_rubber') {
+          return hazardousSteps[index % hazardousSteps.length];
+        }
+        return rubberSteps[index % rubberSteps.length];
+      default:
+        return null;
+    }
+  }
+
+  Future<void> _showGuideSteps(BuildContext context, WasteGuide guide) async {
     await showDialog(
       context: context,
       barrierDismissible: true,
@@ -155,7 +310,7 @@ class _WasteResultScreenState extends State<WasteResultScreen> {
 
             if (!mounted) return;
             ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text('Hoàn thành! +$awarded điểm • Tổng: $total')),
+              SnackBar(content: Text('Hoàn thành! +$awarded điểm - Tổng: $total')),
             );
 
             // Tự động đóng modal và quay về Trang chủ sau khi cộng điểm.
@@ -210,9 +365,72 @@ class _WasteResultScreenState extends State<WasteResultScreen> {
     unawaited(RewardsFirestoreService.instance.onWrongLabelFeedbackSubmitted());
   }
 
+  void _applyCorrectedLabel(String key, String label) {
+    setState(() {
+      _finalKey = key;
+      _finalLabel = label;
+      _condition = const WasteCondition();
+      _selectedPresetId = null;
+      _selectedPresetLabel = null;
+      _userCorrected = key != widget.predictedKey;
+    });
+    _refreshDropoff();
+  }
+
+  Future<void> _openFeedbackSheet() async {
+    final selectedIndex = await showModalBottomSheet<int>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => _LabelFeedbackSheet(
+        currentKey: _finalKey,
+        topCandidates: widget.top2,
+      ),
+    );
+
+    if (selectedIndex == null || !mounted) return;
+    final correctedKey = GarbageClassifier.keys[selectedIndex];
+    final correctedLabel = GarbageClassifier.labelsVi[selectedIndex];
+
+    setState(() => _submittingFeedback = true);
+    try {
+      await RewardsFirestoreService.instance.submitLabelFeedback(
+        predictedKey: widget.predictedKey,
+        predictedLabel: widget.predictedLabel,
+        correctedKey: correctedKey,
+        correctedLabel: correctedLabel,
+        confidence: widget.confidence,
+        topCandidates: widget.top2,
+        imagePath: widget.imagePath,
+        imageAsset: widget.imageAsset,
+      );
+      if (!mounted) return;
+      _wrongLabelTracked = true;
+      _applyCorrectedLabel(correctedKey, correctedLabel);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Đã gửi phản hồi. Cảm ơn bạn đã sửa nhãn.')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Không thể gửi phản hồi: $e')),
+      );
+    } finally {
+      if (mounted) setState(() => _submittingFeedback = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final info = wasteInfoForKey(_finalKey);
+    final quickGuide = quickGuideForKey(_finalKey);
+    final presets = presetsForKey(_finalKey);
+    final personalized = personalizedGuideFor(
+      _finalKey,
+      _condition,
+      presetLabel: _selectedPresetLabel,
+    );
+    final hasPersonalization = _selectedPresetId != null || !_condition.isDefaultAuto;
     final confPct = (widget.confidence * 100).round();
     final uncertain = widget.confidence < _threshold;
 
@@ -281,6 +499,26 @@ class _WasteResultScreenState extends State<WasteResultScreen> {
             ),
             const SizedBox(height: 14),
 
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: _submittingFeedback ? null : _openFeedbackSheet,
+                icon: _submittingFeedback
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.feedback_outlined),
+                label: Text(_submittingFeedback ? 'Đang gửi phản hồi...' : 'Ảnh bị nhận sai? Gửi phản hồi'),
+                style: OutlinedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
+
             // Fallback nếu không chắc
             if (uncertain && (widget.top2?.isNotEmpty ?? false)) ...[
               Container(
@@ -322,15 +560,7 @@ class _WasteResultScreenState extends State<WasteResultScreen> {
                         final label = GarbageClassifier.labelsVi[idx];
                         final pct = (e.value * 100).round();
                         return OutlinedButton(
-                          onPressed: () {
-                            setState(() {
-                              _finalKey = key;
-                              _finalLabel = label;
-                              _userCorrected = true;
-                            });
-                            _trackWrongLabelFeedback();
-                            _refreshDropoff();
-                          },
+                          onPressed: () => _applyCorrectedLabel(key, label),
                           style: OutlinedButton.styleFrom(
                             foregroundColor: isDark ? Colors.white : Colors.black,
                             side: BorderSide(color: border),
@@ -340,6 +570,15 @@ class _WasteResultScreenState extends State<WasteResultScreen> {
                           child: Text('$label ($pct%)', style: const TextStyle(fontWeight: FontWeight.w800)),
                         );
                       }).toList(),
+                    ),
+                    const SizedBox(height: 10),
+                    SizedBox(
+                      width: double.infinity,
+                      child: TextButton.icon(
+                        onPressed: _submittingFeedback ? null : _openFeedbackSheet,
+                        icon: const Icon(Icons.list_alt_rounded),
+                        label: const Text('Chọn nhãn khác và gửi phản hồi'),
+                      ),
                     ),
                     const SizedBox(height: 8),
                     Text(
@@ -361,10 +600,358 @@ class _WasteResultScreenState extends State<WasteResultScreen> {
 
             const SizedBox(height: 18),
 
+            _SectionTitle(
+              icon: Icons.task_alt,
+              title: 'Hướng dẫn xử lý',
+              color: primary,
+            ),
+            const SizedBox(height: 10),
+
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: surface,
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: border),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: isDark ? 0.18 : 0.06),
+                    blurRadius: 18,
+                    offset: const Offset(0, 10),
+                  ),
+                ],
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              hasPersonalization ? personalized.title : guide.title,
+                              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900),
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              hasPersonalization ? personalized.summary : guide.summary,
+                              style: TextStyle(
+                                color: isDark ? Colors.white70 : Colors.black.withValues(alpha: 0.75),
+                                height: 1.35,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (hasPersonalization)
+                        TextButton(
+                          onPressed: _resetPersonalization,
+                          child: const Text('Đặt lại'),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    'Chọn vật phẩm gần đúng',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w900,
+                      color: isDark ? Colors.white60 : Colors.black54,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  if (presets.isNotEmpty)
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: presets.map((preset) {
+                        return _PresetChip(
+                          label: preset.label,
+                          subtitle: preset.subtitle,
+                          selected: _selectedPresetId == preset.id,
+                          isDark: isDark,
+                          onTap: () => _applyPreset(preset),
+                        );
+                      }).toList(),
+                    )
+                  else
+                    _QuickGuideCard(lines: quickGuide, primary: primary, isDark: isDark),
+                  const SizedBox(height: 12),
+                  if (_allowGuideSteps)
+                    Row(
+                      children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: _openPersonalizationSheet,
+                          icon: const Icon(Icons.tune_rounded),
+                          label: const Text('Tùy chỉnh chi tiết'),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: ElevatedButton.icon(
+                          onPressed: () => hasPersonalization
+                              ? _openPersonalizedGuideSteps(context, personalized)
+                              : _openGuideSteps(context, _finalKey),
+                          icon: const Icon(Icons.play_arrow_rounded),
+                          label: Text(
+                            hasPersonalization
+                                ? 'Các bước ${personalized.steps.length}'
+                                : 'Quy trình ${guide.steps.length} bước',
+                          ),
+                        ),
+                      ),
+                      ],
+                    )
+                  else
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: primary.withValues(alpha: isDark ? 0.10 : 0.06),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: primary.withValues(alpha: 0.18)),
+                      ),
+                      child: Text(
+                        'Quét vật phẩm để xem quy trình chi tiết và nhận điểm.',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w800,
+                          color: isDark ? Colors.white70 : Colors.black87,
+                        ),
+                      ),
+                    ),
+                  const SizedBox(height: 12),
+                  if (hasPersonalization) ...[
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: primary.withValues(alpha: isDark ? 0.10 : 0.06),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: primary.withValues(alpha: 0.18)),
+                      ),
+                      child: Text(
+                        'Nên bỏ vào: ${personalized.recommendedBin}',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w800,
+                          color: isDark ? Colors.white : Colors.black87,
+                        ),
+                      ),
+                    ),
+                    if (personalized.warnings.isNotEmpty) ...[
+                      const SizedBox(height: 12),
+                      ...personalized.warnings.map(
+                        (warning) => Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Padding(
+                                padding: EdgeInsets.only(top: 2),
+                                child: Icon(Icons.warning_amber_rounded, size: 18, color: Color(0xFFB45309)),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  warning,
+                                  style: TextStyle(
+                                    color: isDark ? Colors.white70 : Colors.black87,
+                                    height: 1.35,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 4),
+                    ...personalized.steps.asMap().entries.map((entry) {
+                      final index = entry.key;
+                      final step = entry.value;
+                      return Padding(
+                        padding: EdgeInsets.only(bottom: index == personalized.steps.length - 1 ? 0 : 10),
+                        child: _InstructionCard(
+                          title: step.title,
+                          desc: step.desc,
+                          icon: step.icon,
+                          iconBg: step.iconBg,
+                          primary: primary,
+                          isDark: isDark,
+                        ),
+                      );
+                    }),
+                  ] else ...[
+                    _QuickGuideCard(lines: quickGuide, primary: primary, isDark: isDark),
+                  ],
+                ],
+              ),
+            ),
+
+            const SizedBox(height: 8),
+
+            if (false) ...[
+
+            _SectionTitle(
+              icon: Icons.flash_on_rounded,
+              title: 'Hướng dẫn nhanh',
+              color: primary,
+            ),
+            const SizedBox(height: 10),
+            _QuickGuideCard(lines: quickGuide, primary: primary, isDark: isDark),
+
+            const SizedBox(height: 18),
+
+            _SectionTitle(
+              icon: Icons.tune_rounded,
+              title: 'Cá nhân hóa',
+              color: primary,
+            ),
+            const SizedBox(height: 10),
+
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: surface,
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: border),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: isDark ? 0.18 : 0.06),
+                    blurRadius: 18,
+                    offset: const Offset(0, 10),
+                  ),
+                ],
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    personalized.title,
+                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    personalized.summary,
+                    style: TextStyle(
+                      color: isDark ? Colors.white70 : Colors.black.withValues(alpha: 0.75),
+                      height: 1.35,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  if (presets.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: presets.map((preset) {
+                        return _PresetChip(
+                          label: preset.label,
+                          subtitle: preset.subtitle,
+                          selected: _selectedPresetId == preset.id,
+                          isDark: isDark,
+                          onTap: () => _applyPreset(preset),
+                        );
+                      }).toList(),
+                    ),
+                  ],
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: ElevatedButton.icon(
+                          onPressed: _openPersonalizationSheet,
+                          icon: const Icon(Icons.auto_fix_high_rounded),
+                          label: Text(hasPersonalization ? 'Tinh chỉnh lại' : 'Tinh chỉnh hướng dẫn'),
+                        ),
+                      ),
+                      if (hasPersonalization) ...[
+                        const SizedBox(width: 10),
+                        TextButton(
+                          onPressed: _resetPersonalization,
+                          child: const Text('Đặt lại'),
+                        ),
+                      ],
+                    ],
+                  ),
+                  if (hasPersonalization) ...[
+                    const SizedBox(height: 12),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: primary.withValues(alpha: isDark ? 0.10 : 0.06),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: primary.withValues(alpha: 0.18)),
+                      ),
+                      child: Text(
+                        'Nên bỏ vào: ${personalized.recommendedBin}',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w800,
+                          color: isDark ? Colors.white : Colors.black87,
+                        ),
+                      ),
+                    ),
+                    if (personalized.warnings.isNotEmpty) ...[
+                      const SizedBox(height: 12),
+                      ...personalized.warnings.map(
+                        (warning) => Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Padding(
+                                padding: EdgeInsets.only(top: 2),
+                                child: Icon(Icons.warning_amber_rounded, size: 18, color: Color(0xFFB45309)),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  warning,
+                                  style: TextStyle(
+                                    color: isDark ? Colors.white70 : Colors.black87,
+                                    height: 1.35,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 4),
+                    ...personalized.steps.asMap().entries.map((entry) {
+                      final index = entry.key;
+                      final step = entry.value;
+                      return Padding(
+                        padding: EdgeInsets.only(bottom: index == personalized.steps.length - 1 ? 0 : 10),
+                        child: _InstructionCard(
+                          title: step.title,
+                          desc: step.desc,
+                          icon: step.icon,
+                          iconBg: step.iconBg,
+                          primary: primary,
+                          isDark: isDark,
+                        ),
+                      );
+                    }),
+                  ],
+                ],
+              ),
+            ),
+
+            const SizedBox(height: 18),
+
             // Hướng dẫn thu gom (phiên bản production: hướng dẫn chung theo nhóm, không tuỳ chỉnh)
             _SectionTitle(
               icon: Icons.task_alt,
-              title: 'Hướng dẫn thu gom',
+              title: 'Quy trình chuẩn',
               color: primary,
             ),
             const SizedBox(height: 10),
@@ -419,6 +1006,7 @@ class _WasteResultScreenState extends State<WasteResultScreen> {
             ),
 
             const SizedBox(height: 8),
+            ],
 
             // Điểm thu gom gần nhất — mini map preview
             _MiniMapDropoffCard(
@@ -482,7 +1070,7 @@ class _WasteResultScreenState extends State<WasteResultScreen> {
     // fallback asset
     final asset = (widget.imageAsset != null && widget.imageAsset!.isNotEmpty)
         ? widget.imageAsset!
-        : 'assets/images/demo_bottle.webp';
+        : _heroAssetForKey(_finalKey);
 
     return Image.asset(
       asset,
@@ -490,6 +1078,24 @@ class _WasteResultScreenState extends State<WasteResultScreen> {
       width: double.infinity,
       fit: BoxFit.cover,
     );
+  }
+
+  String _heroAssetForKey(String key) {
+    switch (key) {
+      case 'organic':
+        return 'assets/images/organic_step1.png';
+      case 'paper_carton':
+        return 'assets/images/paper_step1.png';
+      case 'metal':
+        return 'assets/images/metal_glass_step1.png';
+      case 'hazardous':
+        return 'assets/images/hazardous_step1.png';
+      case 'rubber_tire':
+        return 'assets/images/rubber_tire_hero.png';
+      case 'plastic':
+      default:
+        return 'assets/images/demo_bottle.webp';
+    }
   }
 }
 
@@ -1003,6 +1609,196 @@ class _PillChip extends StatelessWidget {
   }
 }
 
+class _PresetChip extends StatelessWidget {
+  final String label;
+  final String subtitle;
+  final bool selected;
+  final bool isDark;
+  final VoidCallback onTap;
+
+  const _PresetChip({
+    required this.label,
+    required this.subtitle,
+    required this.selected,
+    required this.isDark,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final primary = const Color(0xFF2D1676);
+    final border = selected
+        ? primary.withValues(alpha: 0.30)
+        : (isDark ? Colors.white.withValues(alpha: 0.10) : const Color(0xFFE7E1F4));
+    final background = selected
+        ? primary.withValues(alpha: isDark ? 0.14 : 0.08)
+        : (isDark ? const Color(0x33162A16) : Colors.white);
+
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(14),
+      child: Container(
+        width: 156,
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: background,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: border),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              label,
+              style: TextStyle(
+                fontWeight: FontWeight.w900,
+                color: isDark ? Colors.white : Colors.black87,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              subtitle,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 12,
+                height: 1.3,
+                fontWeight: FontWeight.w600,
+                color: isDark ? Colors.white60 : Colors.black54,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _LabelFeedbackSheet extends StatefulWidget {
+  final String currentKey;
+  final List<MapEntry<int, double>>? topCandidates;
+
+  const _LabelFeedbackSheet({
+    required this.currentKey,
+    required this.topCandidates,
+  });
+
+  @override
+  State<_LabelFeedbackSheet> createState() => _LabelFeedbackSheetState();
+}
+
+class _LabelFeedbackSheetState extends State<_LabelFeedbackSheet> {
+  late int _selectedIndex;
+
+  @override
+  void initState() {
+    super.initState();
+    final idx = GarbageClassifier.keys.indexOf(widget.currentKey);
+    _selectedIndex = idx < 0 ? 0 : idx;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final topMap = <int, double>{
+      for (final e in widget.topCandidates ?? const <MapEntry<int, double>>[]) e.key: e.value,
+    };
+
+    return SafeArea(
+      child: Container(
+        margin: const EdgeInsets.all(12),
+        constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.86),
+        decoration: BoxDecoration(
+          color: theme.colorScheme.surface,
+          borderRadius: BorderRadius.circular(24),
+          border: Border.all(color: isDark ? Colors.white.withValues(alpha: 0.12) : const Color(0xFFE7E1F4)),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 16, 10, 8),
+              child: Row(
+                children: [
+                  const Icon(Icons.feedback_outlined, color: Color(0xFF2D1676)),
+                  const SizedBox(width: 10),
+                  const Expanded(
+                    child: Text(
+                      'Chọn nhãn đúng',
+                      style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: () => Navigator.pop(context),
+                    icon: const Icon(Icons.close_rounded),
+                  ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 0, 18, 10),
+              child: Text(
+                'Nếu ảnh bị nhận sai, chọn nhãn chính xác bên dưới rồi gửi phản hồi để cải thiện model.',
+                style: TextStyle(
+                  height: 1.35,
+                  color: isDark ? Colors.white70 : Colors.black.withValues(alpha: 0.68),
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            Flexible(
+              child: ListView.separated(
+                shrinkWrap: true,
+                padding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
+                itemCount: GarbageClassifier.keys.length,
+                separatorBuilder: (_, __) => const SizedBox(height: 4),
+                itemBuilder: (context, index) {
+                  final label = GarbageClassifier.labelsVi[index];
+                  final isSelected = _selectedIndex == index;
+                  final pct = topMap[index] == null ? null : (topMap[index]! * 100).round();
+                  return RadioListTile<int>(
+                    value: index,
+                    groupValue: _selectedIndex,
+                    onChanged: (value) {
+                      if (value != null) setState(() => _selectedIndex = value);
+                    },
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                    tileColor: isSelected
+                        ? const Color(0xFF2D1676).withValues(alpha: isDark ? 0.18 : 0.08)
+                        : Colors.transparent,
+                    title: Text(label, style: const TextStyle(fontWeight: FontWeight.w800)),
+                    subtitle: pct == null ? null : Text('Model phân vân: $pct%'),
+                    secondary: Icon(_iconForWasteKey(GarbageClassifier.keys[index])),
+                  );
+                },
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 4, 18, 18),
+              child: SizedBox(
+                width: double.infinity,
+                height: 50,
+                child: ElevatedButton.icon(
+                  onPressed: () => Navigator.pop(context, _selectedIndex),
+                  icon: const Icon(Icons.send_rounded),
+                  label: const Text('Gửi phản hồi'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF2D1676),
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                    textStyle: const TextStyle(fontWeight: FontWeight.w900),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 /// Nhãn thùng rác theo hệ thống 3 nhóm của Việt Nam.
 /// • HỮU CƠ  → thùng xanh lá
 /// • TÁI CHẾ → thùng xanh dương / vàng
@@ -1026,6 +1822,25 @@ Color _binColor(String key) {
       return const Color(0xFFEF4444); // đỏ
     default: // recyclable group
       return const Color(0xFF2D1676); // tím ECOSort
+  }
+}
+
+IconData _iconForWasteKey(String key) {
+  switch (key) {
+    case 'hazardous':
+      return Icons.warning_amber_rounded;
+    case 'metal':
+      return Icons.settings_rounded;
+    case 'organic':
+      return Icons.eco_rounded;
+    case 'paper_carton':
+      return Icons.article_rounded;
+    case 'plastic':
+      return Icons.local_drink_rounded;
+    case 'rubber_tire':
+      return Icons.radio_button_unchecked_rounded;
+    default:
+      return Icons.recycling_rounded;
   }
 }
 
@@ -1477,7 +2292,23 @@ class _ConditionSheetState extends State<_ConditionSheet> {
                           onChanged: (v) => setState(() => _c = _c.copyWith(compressible: v)),
                         ),
                       ),
-                  ] else if (widget.groupKey == 'paper') ...[
+                    const SizedBox(height: 12),
+                    field(
+                      label: 'Loại vật phẩm',
+                      child: DropdownButtonFormField<String>(
+                        value: _c.materialHint,
+                        decoration: deco(),
+                        items: const [
+                          DropdownMenuItem(value: 'auto', child: Text('Chung')),
+                          DropdownMenuItem(value: 'passenger_bottle', child: Text('Chai / ly nhựa')),
+                          DropdownMenuItem(value: 'parts_packaging', child: Text('Bao bì phụ tùng')),
+                          DropdownMenuItem(value: 'oil_container', child: Text('Can / chai dầu nhớt')),
+                          DropdownMenuItem(value: 'body_panel', child: Text('Nhựa xe / ốp nội thất')),
+                        ],
+                        onChanged: (v) => setState(() => _c = _c.copyWith(materialHint: v)),
+                      ),
+                    ),
+                  ] else if (widget.groupKey == 'paper_carton') ...[
                     Row(
                       children: [
                         Expanded(
@@ -1527,6 +2358,21 @@ class _ConditionSheetState extends State<_ConditionSheet> {
                         onChanged: (v) => setState(() => _c = _c.copyWith(thickness: v)),
                       ),
                     ),
+                    const SizedBox(height: 12),
+                    field(
+                      label: 'Loại giấy / carton',
+                      child: DropdownButtonFormField<String>(
+                        value: _c.materialHint,
+                        decoration: deco(),
+                        items: const [
+                          DropdownMenuItem(value: 'auto', child: Text('Chung')),
+                          DropdownMenuItem(value: 'parts_carton', child: Text('Thùng carton phụ tùng')),
+                          DropdownMenuItem(value: 'service_doc', child: Text('Giấy tờ / vé xe')),
+                          DropdownMenuItem(value: 'oily_paper', child: Text('Giấy dính dầu')),
+                        ],
+                        onChanged: (v) => setState(() => _c = _c.copyWith(materialHint: v)),
+                      ),
+                    ),
                   ] else if (widget.groupKey == 'metal') ...[
                     Row(
                       children: [
@@ -1548,14 +2394,15 @@ class _ConditionSheetState extends State<_ConditionSheet> {
                         const SizedBox(width: 12),
                         Expanded(
                           child: field(
-                            label: 'Loại kim loại',
+                            label: 'Loại vật phẩm',
                             child: DropdownButtonFormField<String>(
                               value: _c.materialHint,
                               decoration: deco(),
                               items: const [
                                 DropdownMenuItem(value: 'auto', child: Text('Chung')),
-                                DropdownMenuItem(value: 'metal', child: Text('Lon / hộp thiếc')),
-                                DropdownMenuItem(value: 'glass', child: Text('Linh kiện / dây')),
+                                DropdownMenuItem(value: 'beverage_can', child: Text('Lon / hộp kim loại')),
+                                DropdownMenuItem(value: 'engine_part', child: Text('Chi tiết máy / phanh')),
+                                DropdownMenuItem(value: 'fastener', child: Text('Bu lông / ốc vít / vòng bi')),
                               ],
                               onChanged: (v) => setState(() => _c = _c.copyWith(materialHint: v)),
                             ),
@@ -1564,16 +2411,20 @@ class _ConditionSheetState extends State<_ConditionSheet> {
                       ],
                     ),
                   ] else if (widget.groupKey == 'rubber_tire') ...[
-                    Container(
-                      padding: const EdgeInsets.all(14),
-                      decoration: BoxDecoration(
-                        color: surface.withValues(alpha: 0.55),
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: border),
-                      ),
-                      child: const Text(
-                        '⚠️ Cao su / lốp xe không cần tinh chỉnh thêm. Hãy đưa đến garage/tiệm sửa xe hoặc điểm thu gom chuyên dụng.',
-                        style: TextStyle(height: 1.45),
+                    field(
+                      label: 'Loại cao su',
+                      child: DropdownButtonFormField<String>(
+                        value: _c.materialHint,
+                        decoration: deco(),
+                        items: const [
+                          DropdownMenuItem(value: 'auto', child: Text('Chung')),
+                          DropdownMenuItem(value: 'tire', child: Text('Lốp xe')),
+                          DropdownMenuItem(value: 'inner_tube', child: Text('Săm / ruột xe')),
+                          DropdownMenuItem(value: 'hose', child: Text('Ống / gioăng cao su')),
+                          DropdownMenuItem(value: 'belt', child: Text('Dây curoa')),
+                          DropdownMenuItem(value: 'contaminated_rubber', child: Text('Dính dầu / hóa chất')),
+                        ],
+                        onChanged: (v) => setState(() => _c = _c.copyWith(materialHint: v)),
                       ),
                     ),
                   ] else if (widget.groupKey == 'organic') ...[
@@ -1612,6 +2463,22 @@ class _ConditionSheetState extends State<_ConditionSheet> {
                         ),
                       ],
                     ),
+                    const SizedBox(height: 12),
+                    field(
+                      label: 'Loại vật phẩm',
+                      child: DropdownButtonFormField<String>(
+                        value: _c.materialHint,
+                        decoration: deco(),
+                        items: const [
+                          DropdownMenuItem(value: 'auto', child: Text('Chung')),
+                          DropdownMenuItem(value: 'passenger_food', child: Text('Đồ ăn thừa')),
+                          DropdownMenuItem(value: 'fruit_peel', child: Text('Vỏ trái cây / đồ khô')),
+                          DropdownMenuItem(value: 'station_yard', child: Text('Lá cây / bùn đất')),
+                          DropdownMenuItem(value: 'contaminated_organic', child: Text('Dính dầu / hóa chất')),
+                        ],
+                        onChanged: (v) => setState(() => _c = _c.copyWith(materialHint: v)),
+                      ),
+                    ),
                   ] else if (widget.groupKey == 'hazardous') ...[
                     field(
                       label: 'Tình huống (tuỳ chọn)',
@@ -1620,14 +2487,20 @@ class _ConditionSheetState extends State<_ConditionSheet> {
                         decoration: deco(),
                         items: const [
                           DropdownMenuItem(value: 'auto', child: Text('Chung')),
-                          // Dùng mô tả theo "tình trạng/nguy cơ" để tránh cảm giác hỏi "đây là rác gì".
-                          DropdownMenuItem(value: 'sharp_medical', child: Text('Có vật sắc nhọn')),
-                          DropdownMenuItem(value: 'bulb', child: Text('Dễ vỡ (thuỷ tinh/đèn)')),
-                          DropdownMenuItem(value: 'chemical', child: Text('Có chất lỏng / hoá chất')),
-                          DropdownMenuItem(value: 'aerosol', child: Text('Áp suất (bình xịt)')),
-                          DropdownMenuItem(value: 'battery', child: Text('Nguồn điện (pin/ắc quy)')),
+                          DropdownMenuItem(value: 'battery', child: Text('Ắc quy / pin xe')),
+                          DropdownMenuItem(value: 'chemical', child: Text('Dầu nhớt / dung môi')),
+                          DropdownMenuItem(value: 'oil_filter', child: Text('Lọc dầu / giẻ lau')),
+                          DropdownMenuItem(value: 'aerosol', child: Text('Bình xịt / bình áp suất')),
+                          DropdownMenuItem(value: 'sharp_medical', child: Text('Vật sắc nhọn nhiễm bẩn')),
                         ],
-                        onChanged: (v) => setState(() => _c = _c.copyWith(hazardType: v)),
+                        onChanged: (v) {
+                          String materialHint = 'auto';
+                          if (v == 'battery') materialHint = 'vehicle_battery';
+                          if (v == 'chemical') materialHint = 'used_oil';
+                          if (v == 'oil_filter') materialHint = 'oil_filter';
+                          if (v == 'aerosol') materialHint = 'aerosol_can';
+                          setState(() => _c = _c.copyWith(hazardType: v, materialHint: materialHint));
+                        },
                       ),
                     ),
                     const SizedBox(height: 12),
