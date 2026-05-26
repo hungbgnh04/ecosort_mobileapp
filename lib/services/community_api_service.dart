@@ -83,6 +83,28 @@ class CommunityApiService {
     return PostDto.fromJson(jsonDecode(res.body) as Map<String, dynamic>);
   }
 
+  Future<List<CommentDto>> getComments(int postId) async {
+    final res = await _get('/posts/$postId/comments');
+    final data = jsonDecode(res.body) as List<dynamic>;
+    return data.map((e) => CommentDto.fromJson(e as Map<String, dynamic>)).toList();
+  }
+
+  Future<CommentDto> addComment({
+    required int postId,
+    required String content,
+  }) async {
+    final res = await _post('/posts/$postId/comments', body: {'content': content});
+    return CommentDto.fromJson(jsonDecode(res.body) as Map<String, dynamic>);
+  }
+
+  Future<void> deleteComment(int commentId) async {
+    final res = await http.delete(
+      Uri.parse('$baseUrl/comments/$commentId'),
+      headers: await _headers(),
+    );
+    _handle(res);
+  }
+
   Future<List<EventDto>> getEvents(int communityId) async {
     final res = await _get('/communities/$communityId/events');
     final data = jsonDecode(res.body) as List<dynamic>;
@@ -123,7 +145,10 @@ class CommunityApiService {
     if (res.statusCode >= 200 && res.statusCode < 300) return res;
     try {
       final data = jsonDecode(res.body) as Map<String, dynamic>;
-      throw CommunityApiException((data['message'] ?? 'API error ${res.statusCode}').toString());
+      final message = (data['message'] ?? 'API error ${res.statusCode}').toString();
+      throw CommunityApiException(message);
+    } on CommunityApiException {
+      rethrow;
     } catch (_) {
       throw CommunityApiException('API error ${res.statusCode}: ${res.body}');
     }
@@ -158,6 +183,8 @@ class CommunityDto {
     this.role,
     required this.memberCount,
   });
+
+  bool get canModerate => role == 'OWNER' || role == 'ADMIN' || role == 'MODERATOR';
 
   factory CommunityDto.fromJson(Map<String, dynamic> json) {
     return CommunityDto(
@@ -208,6 +235,32 @@ class PostDto {
   }
 }
 
+class CommentDto {
+  final int id;
+  final int postId;
+  final String authorName;
+  final String content;
+  final String createdAt;
+
+  const CommentDto({
+    required this.id,
+    required this.postId,
+    required this.authorName,
+    required this.content,
+    required this.createdAt,
+  });
+
+  factory CommentDto.fromJson(Map<String, dynamic> json) {
+    return CommentDto(
+      id: (json['id'] as num).toInt(),
+      postId: (json['postId'] as num).toInt(),
+      authorName: (json['authorName'] ?? '').toString(),
+      content: (json['content'] ?? '').toString(),
+      createdAt: (json['createdAt'] ?? '').toString(),
+    );
+  }
+}
+
 class EventDto {
   final int id;
   final int communityId;
@@ -234,6 +287,9 @@ class EventDto {
     this.participantStatus,
     this.participantId,
   });
+
+  bool get registered => participantStatus == 'REGISTERED' || participantStatus == 'ATTENDED';
+  bool get attended => participantStatus == 'ATTENDED';
 
   factory EventDto.fromJson(Map<String, dynamic> json) {
     return EventDto(
