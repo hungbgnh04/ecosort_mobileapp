@@ -48,11 +48,13 @@ public class CommunityApiController {
     }
 
     @GetMapping("/me")
+    @Transactional(readOnly = true)
     public UserDto me(HttpServletRequest request) {
         return UserDto.from(sessionUser.requireUser(request));
     }
 
     @GetMapping("/communities")
+    @Transactional(readOnly = true)
     public List<CommunityDto> listCommunities(HttpServletRequest request) {
         User user = sessionUser.requireUser(request);
         return communities.findAll().stream()
@@ -93,6 +95,7 @@ public class CommunityApiController {
     }
 
     @GetMapping("/communities/{communityId}/posts")
+    @Transactional(readOnly = true)
     public List<PostDto> listPosts(@PathVariable Long communityId, HttpServletRequest request) {
         sessionUser.requireUser(request);
         Community community = findCommunity(communityId);
@@ -100,6 +103,7 @@ public class CommunityApiController {
     }
 
     @GetMapping("/communities/{communityId}/posts/pending")
+    @Transactional(readOnly = true)
     public List<PostDto> listPendingPosts(@PathVariable Long communityId, HttpServletRequest request) {
         User user = sessionUser.requireUser(request);
         Community community = findCommunity(communityId);
@@ -155,6 +159,7 @@ public class CommunityApiController {
     }
 
     @GetMapping("/posts/{postId}/comments")
+    @Transactional(readOnly = true)
     public List<CommentDto> listComments(@PathVariable Long postId, HttpServletRequest request) {
         User user = sessionUser.requireUser(request);
         Post post = findPost(postId);
@@ -193,6 +198,7 @@ public class CommunityApiController {
     }
 
     @GetMapping("/communities/{communityId}/events")
+    @Transactional(readOnly = true)
     public List<EventDto> listEvents(@PathVariable Long communityId, HttpServletRequest request) {
         User user = sessionUser.requireUser(request);
         Community community = findCommunity(communityId);
