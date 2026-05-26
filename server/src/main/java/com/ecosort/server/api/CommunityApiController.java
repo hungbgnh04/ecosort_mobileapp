@@ -22,6 +22,7 @@ public class CommunityApiController {
     private final CommunityRepo communities;
     private final CommunityMemberRepo members;
     private final PostRepo posts;
+    private final PostCommentRepo comments;
     private final EventRepo events;
     private final EventParticipantRepo participants;
     private final PointTransactionRepo pointTransactions;
@@ -31,6 +32,7 @@ public class CommunityApiController {
             CommunityRepo communities,
             CommunityMemberRepo members,
             PostRepo posts,
+            PostCommentRepo comments,
             EventRepo events,
             EventParticipantRepo participants,
             PointTransactionRepo pointTransactions
@@ -39,6 +41,7 @@ public class CommunityApiController {
         this.communities = communities;
         this.members = members;
         this.posts = posts;
+        this.comments = comments;
         this.events = events;
         this.participants = participants;
         this.pointTransactions = pointTransactions;
@@ -151,6 +154,44 @@ public class CommunityApiController {
         return PostDto.from(posts.save(post));
     }
 
+    @GetMapping("/posts/{postId}/comments")
+    public List<CommentDto> listComments(@PathVariable Long postId, HttpServletRequest request) {
+        User user = sessionUser.requireUser(request);
+        Post post = findPost(postId);
+        requireActiveMember(post.getCommunity(), user);
+        return comments.findByPostAndStatusOrderByCreatedAtDesc(post, "VISIBLE").stream().map(CommentDto::from).toList();
+    }
+
+    @PostMapping("/posts/{postId}/comments")
+    @Transactional
+    public CommentDto addComment(@PathVariable Long postId, @Valid @RequestBody CreateCommentRequest body, HttpServletRequest request) {
+        User user = sessionUser.requireUser(request);
+        Post post = findPost(postId);
+        requireActiveMember(post.getCommunity(), user);
+        PostComment comment = new PostComment();
+        comment.setPost(post);
+        comment.setAuthor(user);
+        comment.setContent(body.content());
+        comment.setStatus("VISIBLE");
+        return CommentDto.from(comments.save(comment));
+    }
+
+    @DeleteMapping("/comments/{commentId}")
+    @Transactional
+    public Map<String, Object> hideComment(@PathVariable Long commentId, HttpServletRequest request) {
+        User user = sessionUser.requireUser(request);
+        PostComment comment = comments.findById(commentId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Comment not found."));
+        boolean ownComment = comment.getAuthor().getId().equals(user.getId());
+        if (!ownComment) {
+            requireModerator(comment.getPost().getCommunity(), user);
+        }
+        comment.setStatus("DELETED");
+        comment.touch();
+        comments.save(comment);
+        return Map.of("success", true);
+    }
+
     @GetMapping("/communities/{communityId}/events")
     public List<EventDto> listEvents(@PathVariable Long communityId, HttpServletRequest request) {
         User user = sessionUser.requireUser(request);
@@ -242,6 +283,7 @@ public class CommunityApiController {
     }
 
     public record CreatePostRequest(@NotBlank String type, @NotBlank String title, @NotBlank String content) {}
+    public record CreateCommentRequest(@NotBlank String content) {}
     public record RejectRequest(String reason) {}
     public record ConfirmAttendanceRequest(Long participantId) {}
 
@@ -257,6 +299,10 @@ public class CommunityApiController {
 
     public record PostDto(Long id, Long communityId, String authorName, String type, String title, String content, String status, String createdAt) {
         static PostDto from(Post p) { return new PostDto(p.getId(), p.getCommunity().getId(), p.getAuthor().getDisplayName(), p.getType(), p.getTitle(), p.getContent(), p.getStatus(), p.getCreatedAt().toString()); }
+    }
+
+    public record CommentDto(Long id, Long postId, String authorName, String content, String createdAt) {
+        static CommentDto from(PostComment c) { return new CommentDto(c.getId(), c.getPost().getId(), c.getAuthor().getDisplayName(), c.getContent(), c.getCreatedAt().toString()); }
     }
 
     public record EventDto(Long id, Long communityId, String title, String description, String location, String startTime, Integer maxParticipants, Integer rewardPoints, String status, String participantStatus, Long participantId) {
