@@ -59,6 +59,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
         });
         return;
       }
+      await _api.syncCurrentUser();
       final communities = await _api.getCommunities();
       final selected = _pickSelectedCommunity(communities);
       setState(() {
