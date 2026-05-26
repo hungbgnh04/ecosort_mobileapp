@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../services/points_service.dart';
+import '../services/user_profile_service.dart';
+import 'login_screen.dart';
 
 class CommunityScreen extends StatefulWidget {
   const CommunityScreen({super.key});
@@ -54,15 +56,17 @@ class _CommunityScreenState extends State<CommunityScreen> {
     ),
   ];
 
-  Set<String> _joinedGroupIds = {'eco_crew'};
+  Set<String> _joinedGroupIds = {};
   Set<String> _hiddenSeedPostIds = {};
   Set<String> _registeredEventIds = {};
   Set<String> _attendedEventIds = {};
   List<_CommunityPost> _userPosts = const [];
   String _selectedGroupId = 'eco_crew';
+  String _displayName = 'Bạn';
   int _points = 0;
   int _streak = 0;
   bool _loading = true;
+  bool _isLoggedIn = false;
 
   _CommunityGroup get _selectedGroup => _groups.firstWhere((g) => g.id == _selectedGroupId);
 
@@ -165,13 +169,15 @@ class _CommunityScreenState extends State<CommunityScreen> {
 
   Future<void> _load() async {
     final prefs = await SharedPreferences.getInstance();
+    final profile = await UserProfileService.instance.getProfile();
+    final loggedIn = profile.isGoogleLinked;
     final storedJoined = prefs.getStringList(_joinedGroupsKey);
     final storedPosts = prefs.getString(_postsKey);
-    final points = await PointsService.instance.getTotal();
-    final streak = await PointsService.instance.getStreak();
+    final points = loggedIn ? await PointsService.instance.getTotal() : 0;
+    final streak = loggedIn ? await PointsService.instance.getStreak() : 0;
 
     final parsedPosts = <_CommunityPost>[];
-    if (storedPosts != null && storedPosts.isNotEmpty) {
+    if (loggedIn && storedPosts != null && storedPosts.isNotEmpty) {
       try {
         final raw = jsonDecode(storedPosts);
         if (raw is List) {
@@ -186,16 +192,40 @@ class _CommunityScreenState extends State<CommunityScreen> {
 
     if (!mounted) return;
     setState(() {
-      _joinedGroupIds = {...?storedJoined, 'eco_crew'};
-      _hiddenSeedPostIds = {...?prefs.getStringList(_hiddenSeedPostsKey)};
-      _registeredEventIds = {...?prefs.getStringList(_registeredEventsKey)};
-      _attendedEventIds = {...?prefs.getStringList(_attendedEventsKey)};
+      _isLoggedIn = loggedIn;
+      _displayName = profile.displayName;
+      _joinedGroupIds = loggedIn ? {...?storedJoined, 'eco_crew'} : <String>{};
+      _hiddenSeedPostIds = loggedIn ? {...?prefs.getStringList(_hiddenSeedPostsKey)} : <String>{};
+      _registeredEventIds = loggedIn ? {...?prefs.getStringList(_registeredEventsKey)} : <String>{};
+      _attendedEventIds = loggedIn ? {...?prefs.getStringList(_attendedEventsKey)} : <String>{};
       _userPosts = parsedPosts;
       _points = points;
       _streak = streak;
-      _selectedGroupId = _joinedGroupIds.contains(_selectedGroupId) ? _selectedGroupId : 'eco_crew';
+      if (loggedIn && !_joinedGroupIds.contains(_selectedGroupId)) {
+        _selectedGroupId = 'eco_crew';
+      }
       _loading = false;
     });
+  }
+
+  Future<bool> _requireLogin([String action = 'sử dụng chức năng hội nhóm']) async {
+    if (_isLoggedIn) return true;
+    if (!mounted) return false;
+    final goLogin = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Cần đăng nhập'),
+        content: Text('Bạn cần đăng nhập Google để $action. Điều này giúp xác định thành viên, kiểm duyệt bài viết và ghi nhận điểm đóng góp.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Để sau')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Đăng nhập')),
+        ],
+      ),
+    );
+    if (goLogin == true && mounted) {
+      Navigator.of(context).push(MaterialPageRoute(builder: (_) => const LoginScreen()));
+    }
+    return false;
   }
 
   Future<void> _savePosts() async {
@@ -209,6 +239,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
   }
 
   Future<void> _joinGroup(String groupId) async {
+    if (!await _requireLogin('tham gia hội nhóm')) return;
     final prefs = await SharedPreferences.getInstance();
     final next = {..._joinedGroupIds, groupId};
     await prefs.setStringList(_joinedGroupsKey, next.toList());
@@ -222,6 +253,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
   }
 
   Future<void> _leaveGroup(String groupId) async {
+    if (!await _requireLogin('rời hội nhóm')) return;
     if (_groups.firstWhere((g) => g.id == groupId).isManagedByMe) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Bạn là đại diện tổ chức nên không thể rời nhóm này.')));
       return;
@@ -237,6 +269,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
   }
 
   Future<void> _submitPost({required bool asAdmin}) async {
+    if (!await _requireLogin(asAdmin ? 'đăng bài trong hội nhóm' : 'gửi bài chờ duyệt')) return;
     final titleCtrl = TextEditingController();
     final contentCtrl = TextEditingController();
     var selectedType = asAdmin ? _PostType.announcement : _PostType.share;
@@ -269,16 +302,9 @@ class _CommunityScreenState extends State<CommunityScreen> {
                     onChanged: (value) => setSheetState(() => selectedType = value ?? selectedType),
                   ),
                   const SizedBox(height: 10),
-                  TextField(
-                    controller: titleCtrl,
-                    decoration: const InputDecoration(labelText: 'Tiêu đề', border: OutlineInputBorder()),
-                  ),
+                  TextField(controller: titleCtrl, decoration: const InputDecoration(labelText: 'Tiêu đề', border: OutlineInputBorder())),
                   const SizedBox(height: 10),
-                  TextField(
-                    controller: contentCtrl,
-                    maxLines: 4,
-                    decoration: const InputDecoration(labelText: 'Nội dung', border: OutlineInputBorder()),
-                  ),
+                  TextField(controller: contentCtrl, maxLines: 4, decoration: const InputDecoration(labelText: 'Nội dung', border: OutlineInputBorder())),
                   const SizedBox(height: 14),
                   SizedBox(
                     width: double.infinity,
@@ -294,7 +320,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
                           _CommunityPost(
                             id: 'post_${DateTime.now().millisecondsSinceEpoch}',
                             groupId: _selectedGroupId,
-                            author: asAdmin ? _selectedGroup.organization : 'Bạn',
+                            author: asAdmin ? _selectedGroup.organization : _displayName,
                             type: selectedType,
                             title: title,
                             content: content,
@@ -327,6 +353,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
   }
 
   Future<void> _approvePost(_CommunityPost post) async {
+    if (!await _requireLogin('duyệt bài viết')) return;
     if (post.isSeed) {
       _hiddenSeedPostIds = {..._hiddenSeedPostIds, post.id};
       _userPosts = [post.copyWith(id: 'approved_${DateTime.now().millisecondsSinceEpoch}', status: _PostStatus.approved, isSeed: false), ..._userPosts];
@@ -335,17 +362,14 @@ class _CommunityScreenState extends State<CommunityScreen> {
       _userPosts = _userPosts.map((p) => p.id == post.id ? p.copyWith(status: _PostStatus.approved) : p).toList();
     }
     await _savePosts();
-    await PointsService.instance.addExternalReward(
-      id: 'community_post_approved:${post.id}',
-      title: 'Bài viết được duyệt: ${post.title}',
-      points: 5,
-    );
+    await PointsService.instance.addExternalReward(id: 'community_post_approved:${post.id}', title: 'Bài viết được duyệt: ${post.title}', points: 5);
     await _load();
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Đã duyệt bài và cộng 5 điểm đóng góp.')));
   }
 
   Future<void> _rejectPost(_CommunityPost post) async {
+    if (!await _requireLogin('từ chối bài viết')) return;
     if (post.isSeed) {
       _hiddenSeedPostIds = {..._hiddenSeedPostIds, post.id};
       await _saveHiddenSeedPosts();
@@ -357,6 +381,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
   }
 
   Future<void> _registerEvent(_CommunityEvent event) async {
+    if (!await _requireLogin('đăng ký sự kiện')) return;
     final prefs = await SharedPreferences.getInstance();
     final next = {..._registeredEventIds, event.id};
     await prefs.setStringList(_registeredEventsKey, next.toList());
@@ -366,6 +391,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
   }
 
   Future<void> _confirmAttendance(_CommunityEvent event) async {
+    if (!await _requireLogin('xác nhận tham gia sự kiện')) return;
     if (!_registeredEventIds.contains(event.id)) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Thành viên cần đăng ký trước khi xác nhận tham gia.')));
       return;
@@ -377,11 +403,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
     final prefs = await SharedPreferences.getInstance();
     final next = {..._attendedEventIds, event.id};
     await prefs.setStringList(_attendedEventsKey, next.toList());
-    await PointsService.instance.addExternalReward(
-      id: 'community_event_attended:${event.id}',
-      title: 'Tham gia sự kiện: ${event.title}',
-      points: event.rewardPoints,
-    );
+    await PointsService.instance.addExternalReward(id: 'community_event_attended:${event.id}', title: 'Tham gia sự kiện: ${event.title}', points: event.rewardPoints);
     await _load();
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Đã xác nhận tham gia và cộng ${event.rewardPoints} điểm.')));
@@ -403,11 +425,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
         return StatefulBuilder(
           builder: (ctx, setSheetState) {
             return Padding(
-              padding: EdgeInsets.only(
-                left: 18,
-                right: 18,
-                bottom: MediaQuery.of(ctx).viewInsets.bottom + 18,
-              ),
+              padding: EdgeInsets.only(left: 18, right: 18, bottom: MediaQuery.of(ctx).viewInsets.bottom + 18),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -437,22 +455,19 @@ class _CommunityScreenState extends State<CommunityScreen> {
                   const SizedBox(height: 10),
                   Row(
                     children: [
-                      Expanded(
-                        child: TextField(
-                          controller: ctrl,
-                          decoration: const InputDecoration(hintText: 'Viết bình luận...', border: OutlineInputBorder()),
-                        ),
-                      ),
+                      Expanded(child: TextField(controller: ctrl, enabled: _isLoggedIn, decoration: InputDecoration(hintText: _isLoggedIn ? 'Viết bình luận...' : 'Đăng nhập để bình luận', border: const OutlineInputBorder()))),
                       const SizedBox(width: 8),
                       IconButton.filled(
-                        onPressed: () async {
-                          final text = ctrl.text.trim();
-                          if (text.isEmpty) return;
-                          comments.insert(0, 'Bạn: $text');
-                          ctrl.clear();
-                          await prefs.setStringList(key, comments);
-                          setSheetState(() {});
-                        },
+                        onPressed: !_isLoggedIn
+                            ? () => _requireLogin('bình luận trong hội nhóm')
+                            : () async {
+                                final text = ctrl.text.trim();
+                                if (text.isEmpty) return;
+                                comments.insert(0, '$_displayName: $text');
+                                ctrl.clear();
+                                await prefs.setStringList(key, comments);
+                                setSheetState(() {});
+                              },
                         icon: const Icon(Icons.send_rounded),
                       ),
                     ],
@@ -470,17 +485,14 @@ class _CommunityScreenState extends State<CommunityScreen> {
 
   List<String> _defaultComments(_CommunityPost post) {
     if (post.status != _PostStatus.approved) return const [];
-    return [
-      'Quản trị viên: Cảm ơn bạn đã chia sẻ, nhóm sẽ ghi nhận.',
-      'Thành viên: Mình muốn tham gia hoạt động này.',
-    ];
+    return ['Quản trị viên: Cảm ơn bạn đã chia sẻ, nhóm sẽ ghi nhận.', 'Thành viên: Mình muốn tham gia hoạt động này.'];
   }
 
   @override
   Widget build(BuildContext context) {
     final group = _selectedGroup;
-    final isJoined = _joinedGroupIds.contains(group.id);
-    final canModerate = group.isManagedByMe;
+    final isJoined = _isLoggedIn && _joinedGroupIds.contains(group.id);
+    final canModerate = _isLoggedIn && group.isManagedByMe;
     final groupPosts = _posts.where((p) => p.groupId == group.id && p.status == _PostStatus.approved).toList();
     final pendingPosts = _posts.where((p) => p.groupId == group.id && p.status == _PostStatus.pending).toList();
     final groupEvents = _events.where((e) => e.groupId == group.id).toList();
@@ -499,7 +511,11 @@ class _CommunityScreenState extends State<CommunityScreen> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(18, 14, 18, 88),
           children: [
-            _HeroCard(points: _points, streak: _streak, loading: _loading),
+            _HeroCard(points: _points, streak: _streak, loading: _loading, loggedIn: _isLoggedIn),
+            if (!_isLoggedIn) ...[
+              const SizedBox(height: 12),
+              _LoginRequiredCard(onLogin: () => _requireLogin('tham gia và tương tác trong hội nhóm')),
+            ],
             const SizedBox(height: 14),
             const Text('Khám phá hội nhóm', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900)),
             const SizedBox(height: 10),
@@ -514,7 +530,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
                   return _GroupChoiceCard(
                     group: g,
                     selected: g.id == _selectedGroupId,
-                    joined: _joinedGroupIds.contains(g.id),
+                    joined: _isLoggedIn && _joinedGroupIds.contains(g.id),
                     onTap: () => setState(() => _selectedGroupId = g.id),
                   );
                 },
@@ -526,16 +542,17 @@ class _CommunityScreenState extends State<CommunityScreen> {
               joined: isJoined,
               postCount: groupPosts.length,
               eventCount: groupEvents.length,
-              pendingCount: pendingPosts.length,
+              pendingCount: canModerate ? pendingPosts.length : 0,
+              loginRequired: !_isLoggedIn,
               onJoin: () => _joinGroup(group.id),
               onLeave: () => _leaveGroup(group.id),
             ),
             const SizedBox(height: 14),
             if (!isJoined)
-              const _EmptyState(
-                icon: Icons.lock_open_rounded,
-                title: 'Tham gia để tương tác',
-                message: 'Sau khi tham gia, bạn có thể bình luận, gửi bài chờ duyệt và đăng ký sự kiện.',
+              _EmptyState(
+                icon: _isLoggedIn ? Icons.lock_open_rounded : Icons.login_rounded,
+                title: _isLoggedIn ? 'Tham gia để tương tác' : 'Bạn chưa đăng nhập',
+                message: _isLoggedIn ? 'Sau khi tham gia, bạn có thể bình luận, gửi bài chờ duyệt và đăng ký sự kiện.' : 'Bạn chỉ có thể xem giới thiệu hội nhóm. Hãy đăng nhập để tham gia, đăng bài, bình luận và đăng ký sự kiện.',
               )
             else
               DefaultTabController(
@@ -543,11 +560,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
                 child: Column(
                   children: [
                     Container(
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: const Color(0xFFE7E1F4)),
-                      ),
+                      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16), border: Border.all(color: const Color(0xFFE7E1F4))),
                       child: TabBar(
                         labelColor: group.color,
                         unselectedLabelColor: const Color(0xFF6B7280),
@@ -566,21 +579,9 @@ class _CommunityScreenState extends State<CommunityScreen> {
                       child: TabBarView(
                         children: [
                           _PostsTab(posts: groupPosts, onOpen: _openPostDetail),
-                          _EventsTab(
-                            events: groupEvents,
-                            registeredIds: _registeredEventIds,
-                            attendedIds: _attendedEventIds,
-                            canConfirm: canModerate,
-                            onRegister: _registerEvent,
-                            onConfirm: _confirmAttendance,
-                          ),
+                          _EventsTab(events: groupEvents, registeredIds: _registeredEventIds, attendedIds: _attendedEventIds, canConfirm: canModerate, onRegister: _registerEvent, onConfirm: _confirmAttendance),
                           _LeaderboardTab(group: group, points: _points, attendedCount: _attendedEventIds.where((id) => groupEvents.any((e) => e.id == id)).length),
-                          if (canModerate)
-                            _ModerationTab(
-                              pendingPosts: pendingPosts,
-                              onApprove: _approvePost,
-                              onReject: _rejectPost,
-                            ),
+                          if (canModerate) _ModerationTab(pendingPosts: pendingPosts, onApprove: _approvePost, onReject: _rejectPost),
                         ],
                       ),
                     ),
@@ -598,8 +599,9 @@ class _HeroCard extends StatelessWidget {
   final int points;
   final int streak;
   final bool loading;
+  final bool loggedIn;
 
-  const _HeroCard({required this.points, required this.streak, required this.loading});
+  const _HeroCard({required this.points, required this.streak, required this.loading, required this.loggedIn});
 
   @override
   Widget build(BuildContext context) {
@@ -616,20 +618,42 @@ class _HeroCard extends StatelessWidget {
         children: [
           const Text('Cộng đồng tạo tác động thật', style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w900)),
           const SizedBox(height: 6),
-          const Text(
-            'Tham gia hội nhóm, gửi bài chờ duyệt, đăng ký sự kiện và nhận điểm đóng góp khi được xác nhận.',
-            style: TextStyle(color: Color(0xFFEDE9FE), fontWeight: FontWeight.w700),
+          Text(
+            loggedIn ? 'Tham gia hội nhóm, gửi bài chờ duyệt, đăng ký sự kiện và nhận điểm đóng góp khi được xác nhận.' : 'Đăng nhập để tham gia hội nhóm, kiểm duyệt nội dung và ghi nhận đóng góp.',
+            style: const TextStyle(color: Color(0xFFEDE9FE), fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 12),
           Wrap(
             spacing: 8,
             runSpacing: 8,
             children: [
-              _WhitePill(icon: Icons.eco_rounded, label: loading ? 'Đang tải' : '$points điểm'),
-              _WhitePill(icon: Icons.local_fire_department_rounded, label: loading ? 'Đang tải' : '$streak ngày liên tục'),
+              _WhitePill(icon: Icons.eco_rounded, label: loading ? 'Đang tải' : loggedIn ? '$points điểm' : 'Chưa đăng nhập'),
+              _WhitePill(icon: Icons.local_fire_department_rounded, label: loading ? 'Đang tải' : loggedIn ? '$streak ngày liên tục' : 'Cần tài khoản'),
               const _WhitePill(icon: Icons.admin_panel_settings_rounded, label: 'Có kiểm duyệt'),
             ],
           ),
+        ],
+      ),
+    );
+  }
+}
+
+class _LoginRequiredCard extends StatelessWidget {
+  final VoidCallback onLogin;
+
+  const _LoginRequiredCard({required this.onLogin});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(color: const Color(0xFFFFF8E8), borderRadius: BorderRadius.circular(18), border: Border.all(color: const Color(0xFFFFE7B3))),
+      child: Row(
+        children: [
+          const Icon(Icons.lock_rounded, color: Color(0xFFEF6C00)),
+          const SizedBox(width: 10),
+          const Expanded(child: Text('Bạn cần đăng nhập trước khi tham gia hội nhóm hoặc tương tác.', style: TextStyle(fontWeight: FontWeight.w800, color: Color(0xFF6B4E16)))),
+          FilledButton(onPressed: onLogin, child: const Text('Đăng nhập')),
         ],
       ),
     );
@@ -652,42 +676,29 @@ class _GroupChoiceCard extends StatelessWidget {
       child: Container(
         width: 220,
         padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: selected ? group.color.withValues(alpha: 0.10) : Colors.white,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: selected ? group.color : const Color(0xFFE7E1F4), width: selected ? 1.4 : 1),
-        ),
+        decoration: BoxDecoration(color: selected ? group.color.withValues(alpha: 0.10) : Colors.white, borderRadius: BorderRadius.circular(20), border: Border.all(color: selected ? group.color : const Color(0xFFE7E1F4), width: selected ? 1.4 : 1)),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              children: [
-                Container(
-                  width: 38,
-                  height: 38,
-                  decoration: BoxDecoration(color: group.color.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(13)),
-                  child: Icon(group.icon, color: group.color),
-                ),
-                const Spacer(),
-                if (group.isManagedByMe) _MiniBadge(label: 'Bạn quản lý', color: group.color) else if (joined) _MiniBadge(label: 'Đã tham gia', color: group.color),
-              ],
-            ),
+            Row(children: [
+              Container(width: 38, height: 38, decoration: BoxDecoration(color: group.color.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(13)), child: Icon(group.icon, color: group.color)),
+              const Spacer(),
+              if (group.isManagedByMe) _MiniBadge(label: 'Tổ chức', color: group.color) else if (joined) _MiniBadge(label: 'Đã tham gia', color: group.color),
+            ]),
             const SizedBox(height: 10),
             Text(group.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w900)),
             const SizedBox(height: 4),
             Text(group.organization, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xFF6B7280), fontWeight: FontWeight.w700, fontSize: 12)),
             const Spacer(),
-            Row(
-              children: [
-                Icon(Icons.person_rounded, size: 15, color: group.color),
-                const SizedBox(width: 4),
-                Text('${group.members}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
-                const SizedBox(width: 10),
-                Icon(Icons.category_rounded, size: 15, color: group.color),
-                const SizedBox(width: 4),
-                Expanded(child: Text(group.category, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12))),
-              ],
-            ),
+            Row(children: [
+              Icon(Icons.person_rounded, size: 15, color: group.color),
+              const SizedBox(width: 4),
+              Text('${group.members}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
+              const SizedBox(width: 10),
+              Icon(Icons.category_rounded, size: 15, color: group.color),
+              const SizedBox(width: 4),
+              Expanded(child: Text(group.category, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12))),
+            ]),
           ],
         ),
       ),
@@ -701,63 +712,34 @@ class _GroupHeaderCard extends StatelessWidget {
   final int postCount;
   final int eventCount;
   final int pendingCount;
+  final bool loginRequired;
   final VoidCallback onJoin;
   final VoidCallback onLeave;
 
-  const _GroupHeaderCard({
-    required this.group,
-    required this.joined,
-    required this.postCount,
-    required this.eventCount,
-    required this.pendingCount,
-    required this.onJoin,
-    required this.onLeave,
-  });
+  const _GroupHeaderCard({required this.group, required this.joined, required this.postCount, required this.eventCount, required this.pendingCount, required this.loginRequired, required this.onJoin, required this.onLeave});
 
   @override
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(22), border: Border.all(color: const Color(0xFFE7E1F4))),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 48,
-                height: 48,
-                decoration: BoxDecoration(color: group.color.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(16)),
-                child: Icon(group.icon, color: group.color),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(group.name, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
-                    Text(group.organization, style: const TextStyle(color: Color(0xFF6B7280), fontWeight: FontWeight.w700)),
-                  ],
-                ),
-              ),
-              joined ? OutlinedButton(onPressed: onLeave, child: const Text('Rời')) : FilledButton(onPressed: onJoin, child: const Text('Tham gia')),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Text(group.description, style: const TextStyle(color: Color(0xFF4B5563), fontWeight: FontWeight.w600)),
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              _MetricPill(icon: Icons.article_rounded, label: '$postCount bài'),
-              _MetricPill(icon: Icons.event_available_rounded, label: '$eventCount sự kiện'),
-              _MetricPill(icon: Icons.pending_actions_rounded, label: '$pendingCount chờ duyệt'),
-              if (group.isManagedByMe) const _MetricPill(icon: Icons.verified_user_rounded, label: 'Quản trị viên'),
-            ],
-          ),
-        ],
-      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Container(width: 48, height: 48, decoration: BoxDecoration(color: group.color.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(16)), child: Icon(group.icon, color: group.color)),
+          const SizedBox(width: 12),
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(group.name, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900)), Text(group.organization, style: const TextStyle(color: Color(0xFF6B7280), fontWeight: FontWeight.w700))])),
+          joined ? OutlinedButton(onPressed: onLeave, child: const Text('Rời')) : FilledButton(onPressed: onJoin, child: Text(loginRequired ? 'Đăng nhập' : 'Tham gia')),
+        ]),
+        const SizedBox(height: 10),
+        Text(group.description, style: const TextStyle(color: Color(0xFF4B5563), fontWeight: FontWeight.w600)),
+        const SizedBox(height: 12),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          _MetricPill(icon: Icons.article_rounded, label: '$postCount bài'),
+          _MetricPill(icon: Icons.event_available_rounded, label: '$eventCount sự kiện'),
+          _MetricPill(icon: Icons.pending_actions_rounded, label: '$pendingCount chờ duyệt'),
+          if (group.isManagedByMe) const _MetricPill(icon: Icons.verified_user_rounded, label: 'Tổ chức quản lý'),
+        ]),
+      ]),
     );
   }
 }
@@ -770,15 +752,8 @@ class _PostsTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (posts.isEmpty) {
-      return const _EmptyState(icon: Icons.article_outlined, title: 'Chưa có bài viết', message: 'Quản trị viên hoặc thành viên sau khi được duyệt sẽ xuất hiện tại đây.');
-    }
-    return ListView.separated(
-      padding: EdgeInsets.zero,
-      itemCount: posts.length,
-      separatorBuilder: (_, __) => const SizedBox(height: 10),
-      itemBuilder: (context, index) => _PostCard(post: posts[index], onTap: () => onOpen(posts[index])),
-    );
+    if (posts.isEmpty) return const _EmptyState(icon: Icons.article_outlined, title: 'Chưa có bài viết', message: 'Quản trị viên hoặc thành viên sau khi được duyệt sẽ xuất hiện tại đây.');
+    return ListView.separated(padding: EdgeInsets.zero, itemCount: posts.length, separatorBuilder: (_, __) => const SizedBox(height: 10), itemBuilder: (context, index) => _PostCard(post: posts[index], onTap: () => onOpen(posts[index])));
   }
 }
 
@@ -790,36 +765,18 @@ class _EventsTab extends StatelessWidget {
   final Future<void> Function(_CommunityEvent event) onRegister;
   final Future<void> Function(_CommunityEvent event) onConfirm;
 
-  const _EventsTab({
-    required this.events,
-    required this.registeredIds,
-    required this.attendedIds,
-    required this.canConfirm,
-    required this.onRegister,
-    required this.onConfirm,
-  });
+  const _EventsTab({required this.events, required this.registeredIds, required this.attendedIds, required this.canConfirm, required this.onRegister, required this.onConfirm});
 
   @override
   Widget build(BuildContext context) {
-    if (events.isEmpty) {
-      return const _EmptyState(icon: Icons.event_busy_rounded, title: 'Chưa có sự kiện', message: 'Quản trị viên có thể tạo sự kiện ở bản nâng cấp tiếp theo.');
-    }
+    if (events.isEmpty) return const _EmptyState(icon: Icons.event_busy_rounded, title: 'Chưa có sự kiện', message: 'Quản trị viên có thể tạo sự kiện ở bản nâng cấp tiếp theo.');
     return ListView.separated(
       padding: EdgeInsets.zero,
       itemCount: events.length,
       separatorBuilder: (_, __) => const SizedBox(height: 10),
       itemBuilder: (context, index) {
         final e = events[index];
-        final registered = registeredIds.contains(e.id);
-        final attended = attendedIds.contains(e.id);
-        return _EventCard(
-          event: e,
-          registered: registered,
-          attended: attended,
-          canConfirm: canConfirm,
-          onRegister: () => onRegister(e),
-          onConfirm: () => onConfirm(e),
-        );
+        return _EventCard(event: e, registered: registeredIds.contains(e.id), attended: attendedIds.contains(e.id), canConfirm: canConfirm, onRegister: () => onRegister(e), onConfirm: () => onConfirm(e));
       },
     );
   }
@@ -834,23 +791,8 @@ class _ModerationTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (pendingPosts.isEmpty) {
-      return const _EmptyState(icon: Icons.verified_rounded, title: 'Không có bài chờ duyệt', message: 'Bài thành viên gửi sẽ xuất hiện ở đây để quản trị viên xử lý.');
-    }
-    return ListView.separated(
-      padding: EdgeInsets.zero,
-      itemCount: pendingPosts.length,
-      separatorBuilder: (_, __) => const SizedBox(height: 10),
-      itemBuilder: (context, index) {
-        final post = pendingPosts[index];
-        return _PostCard(
-          post: post,
-          showModerationActions: true,
-          onApprove: () => onApprove(post),
-          onReject: () => onReject(post),
-        );
-      },
-    );
+    if (pendingPosts.isEmpty) return const _EmptyState(icon: Icons.verified_rounded, title: 'Không có bài chờ duyệt', message: 'Bài thành viên gửi sẽ xuất hiện ở đây để quản trị viên xử lý.');
+    return ListView.separated(padding: EdgeInsets.zero, itemCount: pendingPosts.length, separatorBuilder: (_, __) => const SizedBox(height: 10), itemBuilder: (context, index) => _PostCard(post: pendingPosts[index], showModerationActions: true, onApprove: () => onApprove(pendingPosts[index]), onReject: () => onReject(pendingPosts[index])));
   }
 }
 
@@ -863,29 +805,20 @@ class _LeaderboardTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final rows = [
-      ('Bạn', points, attendedCount, true),
-      ('Minh Anh', 185, 3, false),
-      ('Quang Huy', 142, 2, false),
-      ('Lan Chi', 96, 1, false),
-    ]..sort((a, b) => b.$2.compareTo(a.$2));
-
+    final rows = [('Bạn', points, attendedCount, true), ('Minh Anh', 185, 3, false), ('Quang Huy', 142, 2, false), ('Lan Chi', 96, 1, false)]..sort((a, b) => b.$2.compareTo(a.$2));
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18), border: Border.all(color: const Color(0xFFE7E1F4))),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('Thành viên tích cực - ${group.name}', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
-          const SizedBox(height: 6),
-          const Text('Điểm được cộng khi bài được duyệt hoặc tham gia sự kiện được xác nhận.', style: TextStyle(color: Color(0xFF6B7280), fontWeight: FontWeight.w600)),
-          const SizedBox(height: 12),
-          for (var i = 0; i < rows.length; i++) ...[
-            _RankTile(rank: i + 1, name: rows[i].$1, points: rows[i].$2, attendedCount: rows[i].$3, highlight: rows[i].$4, color: group.color),
-            if (i != rows.length - 1) const Divider(height: 16),
-          ],
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('Thành viên tích cực - ${group.name}', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
+        const SizedBox(height: 6),
+        const Text('Điểm được cộng khi bài được duyệt hoặc tham gia sự kiện được xác nhận.', style: TextStyle(color: Color(0xFF6B7280), fontWeight: FontWeight.w600)),
+        const SizedBox(height: 12),
+        for (var i = 0; i < rows.length; i++) ...[
+          _RankTile(rank: i + 1, name: rows[i].$1, points: rows[i].$2, attendedCount: rows[i].$3, highlight: rows[i].$4, color: group.color),
+          if (i != rows.length - 1) const Divider(height: 16),
         ],
-      ),
+      ]),
     );
   }
 }
@@ -908,45 +841,19 @@ class _PostCard extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18), border: Border.all(color: const Color(0xFFE7E1F4))),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                _MiniBadge(label: post.type.label, color: const Color(0xFF2D1676)),
-                const SizedBox(width: 8),
-                if (post.status != _PostStatus.approved) _MiniBadge(label: post.status.label, color: statusColor),
-                const Spacer(),
-                Text(_relativeTime(post.createdAt), style: const TextStyle(fontSize: 12, color: Color(0xFF9CA3AF), fontWeight: FontWeight.w700)),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Text(post.title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900)),
-            const SizedBox(height: 5),
-            Text(post.content, maxLines: 3, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xFF4B5563), fontWeight: FontWeight.w600)),
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                const Icon(Icons.person_rounded, size: 15, color: Color(0xFF6B7280)),
-                const SizedBox(width: 4),
-                Expanded(child: Text(post.author, style: const TextStyle(fontSize: 12, color: Color(0xFF6B7280), fontWeight: FontWeight.w800))),
-                const Icon(Icons.mode_comment_rounded, size: 15, color: Color(0xFF6B7280)),
-                const SizedBox(width: 4),
-                Text('${post.commentCount}', style: const TextStyle(fontSize: 12, color: Color(0xFF6B7280), fontWeight: FontWeight.w800)),
-              ],
-            ),
-            if (showModerationActions) ...[
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(child: OutlinedButton.icon(onPressed: onReject, icon: const Icon(Icons.close_rounded), label: const Text('Từ chối'))),
-                  const SizedBox(width: 10),
-                  Expanded(child: FilledButton.icon(onPressed: onApprove, icon: const Icon(Icons.check_rounded), label: const Text('Duyệt'))),
-                ],
-              ),
-            ],
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [_MiniBadge(label: post.type.label, color: const Color(0xFF2D1676)), const SizedBox(width: 8), if (post.status != _PostStatus.approved) _MiniBadge(label: post.status.label, color: statusColor), const Spacer(), Text(_relativeTime(post.createdAt), style: const TextStyle(fontSize: 12, color: Color(0xFF9CA3AF), fontWeight: FontWeight.w700))]),
+          const SizedBox(height: 8),
+          Text(post.title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900)),
+          const SizedBox(height: 5),
+          Text(post.content, maxLines: 3, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xFF4B5563), fontWeight: FontWeight.w600)),
+          const SizedBox(height: 10),
+          Row(children: [const Icon(Icons.person_rounded, size: 15, color: Color(0xFF6B7280)), const SizedBox(width: 4), Expanded(child: Text(post.author, style: const TextStyle(fontSize: 12, color: Color(0xFF6B7280), fontWeight: FontWeight.w800))), const Icon(Icons.mode_comment_rounded, size: 15, color: Color(0xFF6B7280)), const SizedBox(width: 4), Text('${post.commentCount}', style: const TextStyle(fontSize: 12, color: Color(0xFF6B7280), fontWeight: FontWeight.w800))]),
+          if (showModerationActions) ...[
+            const SizedBox(height: 12),
+            Row(children: [Expanded(child: OutlinedButton.icon(onPressed: onReject, icon: const Icon(Icons.close_rounded), label: const Text('Từ chối'))), const SizedBox(width: 10), Expanded(child: FilledButton.icon(onPressed: onApprove, icon: const Icon(Icons.check_rounded), label: const Text('Duyệt')))]),
           ],
-        ),
+        ]),
       ),
     );
   }
@@ -967,53 +874,18 @@ class _EventCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(color: attended ? const Color(0xFFEAF7EF) : Colors.white, borderRadius: BorderRadius.circular(18), border: Border.all(color: attended ? const Color(0xFFCBE8D6) : const Color(0xFFE7E1F4))),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const Icon(Icons.event_available_rounded, color: Color(0xFF2D1676)),
-              const SizedBox(width: 8),
-              Expanded(child: Text(event.title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900))),
-              _MiniBadge(label: '+${event.rewardPoints} điểm', color: const Color(0xFF1F8A5B)),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Text(event.description, style: const TextStyle(color: Color(0xFF4B5563), fontWeight: FontWeight.w600)),
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              _MetricPill(icon: Icons.schedule_rounded, label: event.startsAtLabel),
-              _MetricPill(icon: Icons.place_rounded, label: event.location),
-              _MetricPill(icon: Icons.group_rounded, label: 'Tối đa ${event.maxParticipants}'),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: FilledButton.icon(
-                  onPressed: registered ? null : onRegister,
-                  icon: Icon(attended ? Icons.verified_rounded : registered ? Icons.how_to_reg_rounded : Icons.person_add_rounded),
-                  label: Text(attended ? 'Đã xác nhận' : registered ? 'Đã đăng ký' : 'Đăng ký'),
-                ),
-              ),
-              if (canConfirm) ...[
-                const SizedBox(width: 10),
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: attended ? null : onConfirm,
-                    icon: const Icon(Icons.fact_check_rounded),
-                    label: const Text('Xác nhận'),
-                  ),
-                ),
-              ],
-            ],
-          ),
-        ],
-      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [const Icon(Icons.event_available_rounded, color: Color(0xFF2D1676)), const SizedBox(width: 8), Expanded(child: Text(event.title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900))), _MiniBadge(label: '+${event.rewardPoints} điểm', color: const Color(0xFF1F8A5B))]),
+        const SizedBox(height: 8),
+        Text(event.description, style: const TextStyle(color: Color(0xFF4B5563), fontWeight: FontWeight.w600)),
+        const SizedBox(height: 10),
+        Wrap(spacing: 8, runSpacing: 8, children: [_MetricPill(icon: Icons.schedule_rounded, label: event.startsAtLabel), _MetricPill(icon: Icons.place_rounded, label: event.location), _MetricPill(icon: Icons.group_rounded, label: 'Tối đa ${event.maxParticipants}')]),
+        const SizedBox(height: 12),
+        Row(children: [
+          Expanded(child: FilledButton.icon(onPressed: registered ? null : onRegister, icon: Icon(attended ? Icons.verified_rounded : registered ? Icons.how_to_reg_rounded : Icons.person_add_rounded), label: Text(attended ? 'Đã xác nhận' : registered ? 'Đã đăng ký' : 'Đăng ký'))),
+          if (canConfirm) ...[const SizedBox(width: 10), Expanded(child: OutlinedButton.icon(onPressed: attended ? null : onConfirm, icon: const Icon(Icons.fact_check_rounded), label: const Text('Xác nhận')))],
+        ]),
+      ]),
     );
   }
 }
@@ -1033,16 +905,7 @@ class _RankTile extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(color: highlight ? color.withValues(alpha: 0.10) : Colors.transparent, borderRadius: BorderRadius.circular(14)),
-      child: Row(
-        children: [
-          CircleAvatar(radius: 16, backgroundColor: color.withValues(alpha: 0.14), child: Text('$rank', style: TextStyle(color: color, fontWeight: FontWeight.w900))),
-          const SizedBox(width: 10),
-          Expanded(child: Text(name, style: const TextStyle(fontWeight: FontWeight.w900))),
-          Text('$attendedCount sự kiện', style: const TextStyle(color: Color(0xFF6B7280), fontWeight: FontWeight.w700, fontSize: 12)),
-          const SizedBox(width: 10),
-          Text('$points điểm', style: TextStyle(color: color, fontWeight: FontWeight.w900)),
-        ],
-      ),
+      child: Row(children: [CircleAvatar(radius: 16, backgroundColor: color.withValues(alpha: 0.14), child: Text('$rank', style: TextStyle(color: color, fontWeight: FontWeight.w900))), const SizedBox(width: 10), Expanded(child: Text(name, style: const TextStyle(fontWeight: FontWeight.w900))), Text('$attendedCount sự kiện', style: const TextStyle(color: Color(0xFF6B7280), fontWeight: FontWeight.w700, fontSize: 12)), const SizedBox(width: 10), Text('$points điểm', style: TextStyle(color: color, fontWeight: FontWeight.w900))]),
     );
   }
 }
@@ -1059,15 +922,7 @@ class _EmptyState extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18), border: Border.all(color: const Color(0xFFE7E1F4))),
-      child: Column(
-        children: [
-          Icon(icon, size: 38, color: const Color(0xFF2D1676)),
-          const SizedBox(height: 8),
-          Text(title, textAlign: TextAlign.center, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900)),
-          const SizedBox(height: 4),
-          Text(message, textAlign: TextAlign.center, style: const TextStyle(color: Color(0xFF6B7280), fontWeight: FontWeight.w600)),
-        ],
-      ),
+      child: Column(children: [Icon(icon, size: 38, color: const Color(0xFF2D1676)), const SizedBox(height: 8), Text(title, textAlign: TextAlign.center, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900)), const SizedBox(height: 4), Text(message, textAlign: TextAlign.center, style: const TextStyle(color: Color(0xFF6B7280), fontWeight: FontWeight.w600))]),
     );
   }
 }
@@ -1131,17 +986,7 @@ class _CommunityGroup {
   final Color color;
   final bool isManagedByMe;
 
-  const _CommunityGroup({
-    required this.id,
-    required this.name,
-    required this.organization,
-    required this.description,
-    required this.category,
-    required this.members,
-    required this.icon,
-    required this.color,
-    this.isManagedByMe = false,
-  });
+  const _CommunityGroup({required this.id, required this.name, required this.organization, required this.description, required this.category, required this.members, required this.icon, required this.color, this.isManagedByMe = false});
 }
 
 class _CommunityEvent {
@@ -1154,16 +999,7 @@ class _CommunityEvent {
   final int maxParticipants;
   final int rewardPoints;
 
-  const _CommunityEvent({
-    required this.id,
-    required this.groupId,
-    required this.title,
-    required this.description,
-    required this.location,
-    required this.startsAtLabel,
-    required this.maxParticipants,
-    required this.rewardPoints,
-  });
+  const _CommunityEvent({required this.id, required this.groupId, required this.title, required this.description, required this.location, required this.startsAtLabel, required this.maxParticipants, required this.rewardPoints});
 }
 
 class _CommunityPost {
@@ -1178,45 +1014,13 @@ class _CommunityPost {
   final DateTime createdAt;
   final bool isSeed;
 
-  const _CommunityPost({
-    required this.id,
-    required this.groupId,
-    required this.author,
-    required this.type,
-    required this.title,
-    required this.content,
-    required this.status,
-    required this.commentCount,
-    required this.createdAt,
-    this.isSeed = false,
-  });
+  const _CommunityPost({required this.id, required this.groupId, required this.author, required this.type, required this.title, required this.content, required this.status, required this.commentCount, required this.createdAt, this.isSeed = false});
 
   _CommunityPost copyWith({String? id, _PostStatus? status, bool? isSeed}) {
-    return _CommunityPost(
-      id: id ?? this.id,
-      groupId: groupId,
-      author: author,
-      type: type,
-      title: title,
-      content: content,
-      status: status ?? this.status,
-      commentCount: commentCount,
-      createdAt: createdAt,
-      isSeed: isSeed ?? this.isSeed,
-    );
+    return _CommunityPost(id: id ?? this.id, groupId: groupId, author: author, type: type, title: title, content: content, status: status ?? this.status, commentCount: commentCount, createdAt: createdAt, isSeed: isSeed ?? this.isSeed);
   }
 
-  Map<String, dynamic> toJson() => {
-        'id': id,
-        'groupId': groupId,
-        'author': author,
-        'type': type.name,
-        'title': title,
-        'content': content,
-        'status': status.name,
-        'commentCount': commentCount,
-        'createdAt': createdAt.toIso8601String(),
-      };
+  Map<String, dynamic> toJson() => {'id': id, 'groupId': groupId, 'author': author, 'type': type.name, 'title': title, 'content': content, 'status': status.name, 'commentCount': commentCount, 'createdAt': createdAt.toIso8601String()};
 
   static _CommunityPost fromJson(Map<String, dynamic> json) {
     return _CommunityPost(
@@ -1236,21 +1040,13 @@ class _CommunityPost {
 enum _PostType { announcement, share, question }
 
 extension _PostTypeX on _PostType {
-  String get label => switch (this) {
-        _PostType.announcement => 'Thông báo',
-        _PostType.share => 'Chia sẻ',
-        _PostType.question => 'Câu hỏi',
-      };
+  String get label => switch (this) {_PostType.announcement => 'Thông báo', _PostType.share => 'Chia sẻ', _PostType.question => 'Câu hỏi'};
 }
 
 enum _PostStatus { pending, approved, rejected }
 
 extension _PostStatusX on _PostStatus {
-  String get label => switch (this) {
-        _PostStatus.pending => 'Chờ duyệt',
-        _PostStatus.approved => 'Đã duyệt',
-        _PostStatus.rejected => 'Từ chối',
-      };
+  String get label => switch (this) {_PostStatus.pending => 'Chờ duyệt', _PostStatus.approved => 'Đã duyệt', _PostStatus.rejected => 'Từ chối'};
 }
 
 String _relativeTime(DateTime dt) {
