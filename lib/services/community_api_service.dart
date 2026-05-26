@@ -29,6 +29,25 @@ class CommunityApiService {
     };
   }
 
+  Future<UserDto> syncCurrentUser() async {
+    final profile = await UserProfileService.instance.getProfile();
+    if (!profile.isGoogleLinked || profile.email == null || profile.email!.isEmpty) {
+      throw CommunityApiException('Bạn cần đăng nhập trước khi đồng bộ tài khoản.');
+    }
+    final res = await http.post(
+      Uri.parse('$baseUrl/auth/sync'),
+      headers: {'Content-Type': 'application/json; charset=utf-8'},
+      body: jsonEncode({
+        'displayName': profile.displayName,
+        'email': profile.email,
+        'firebaseUid': profile.email,
+        'photoUrl': profile.photoUrl,
+      }),
+    );
+    _handle(res);
+    return UserDto.fromJson(jsonDecode(res.body) as Map<String, dynamic>);
+  }
+
   Future<List<CommunityDto>> getCommunities() async {
     final res = await _get('/communities');
     final data = jsonDecode(res.body) as List<dynamic>;
@@ -161,6 +180,32 @@ class CommunityApiException implements Exception {
 
   @override
   String toString() => message;
+}
+
+class UserDto {
+  final int id;
+  final String displayName;
+  final String email;
+  final String? photoUrl;
+  final int totalPoints;
+
+  const UserDto({
+    required this.id,
+    required this.displayName,
+    required this.email,
+    this.photoUrl,
+    required this.totalPoints,
+  });
+
+  factory UserDto.fromJson(Map<String, dynamic> json) {
+    return UserDto(
+      id: (json['id'] as num).toInt(),
+      displayName: (json['displayName'] ?? '').toString(),
+      email: (json['email'] ?? '').toString(),
+      photoUrl: json['photoUrl']?.toString(),
+      totalPoints: ((json['totalPoints'] ?? 0) as num).toInt(),
+    );
+  }
 }
 
 class CommunityDto {
