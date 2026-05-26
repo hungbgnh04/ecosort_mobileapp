@@ -1,8 +1,14 @@
 import 'package:flutter/material.dart';
 
 import '../data/waste_guides.dart';
+import '../services/waste_guide_api_service.dart';
 
 /// Modal hướng dẫn xử lý theo từng bước, dùng icon card đồng bộ với màn hình kết quả.
+///
+/// Phase 1 upgrade:
+/// - Ưu tiên tải checklist từ Spring Boot API theo category.
+/// - Khi hoàn thành checklist server, cộng điểm qua backend /point_transactions.
+/// - Nếu server lỗi hoặc user chưa đăng nhập, fallback về callback local cũ để app vẫn chạy được.
 class GuideStepsModal extends StatefulWidget {
   final WasteGuide guide;
   final Future<void> Function(int earnedPoints) onFinish;
@@ -20,20 +26,105 @@ class GuideStepsModal extends StatefulWidget {
 class _GuideStepsModalState extends State<GuideStepsModal> {
   int _index = 0;
   int _earned = 0;
+  bool _loadingServerGuide = true;
+  bool _completing = false;
+  String? _serverError;
+  WasteGuide? _serverGuide;
+  int? _serverGuideId;
 
-  bool get _isLast => _index == widget.guide.steps.length - 1;
+  WasteGuide get _activeGuide => _serverGuide ?? widget.guide;
+  bool get _usingServerGuide => _serverGuide != null && _serverGuideId != null;
+  bool get _isLast => _index == _activeGuide.steps.length - 1;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadServerGuide();
+  }
+
+  Future<void> _loadServerGuide() async {
+    try {
+      final dto = await WasteGuideApiService.instance.getGuide(_keyForCategory(widget.guide.category));
+      if (!mounted) return;
+      setState(() {
+        _serverGuideId = dto.id;
+        _serverGuide = WasteGuide(
+          id: 'server_guide_${dto.id}',
+          category: widget.guide.category,
+          title: dto.title,
+          summary: dto.summary ?? widget.guide.summary,
+          includes: [
+            if (dto.recommendedBin != null && dto.recommendedBin!.isNotEmpty) dto.recommendedBin!,
+            dto.recyclable ? 'Có thể tái chế nếu sạch/khô đúng điều kiện' : 'Cần xử lý riêng theo hướng dẫn',
+          ],
+          steps: dto.steps
+              .map(
+                (s) => GuideStep(
+                  title: s.title,
+                  body: s.body,
+                  points: s.points,
+                  icon: _iconFromName(s.iconName),
+                  iconBg: _fallbackIconBg(widget.guide.category, s.order - 1),
+                  imageAsset: s.imageAsset,
+                ),
+              )
+              .toList(),
+        );
+        _loadingServerGuide = false;
+        _serverError = null;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loadingServerGuide = false;
+        _serverError = e.toString();
+      });
+    }
+  }
 
   Future<void> _next() async {
-    final step = widget.guide.steps[_index];
+    if (_completing) return;
+    final guide = _activeGuide;
+    final step = guide.steps[_index];
     _earned += step.points;
 
     if (_isLast) {
-      await widget.onFinish(_earned);
-      if (mounted) Navigator.pop(context);
+      await _finishGuide();
       return;
     }
 
     setState(() => _index++);
+  }
+
+  Future<void> _finishGuide() async {
+    if (_usingServerGuide) {
+      setState(() => _completing = true);
+      try {
+        final result = await WasteGuideApiService.instance.completeGuide(_serverGuideId!);
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Hoàn thành checklist server! +${result.earnedPoints} điểm - Tổng: ${result.totalPoints}')),
+        );
+        Navigator.of(context).pop();
+        await Future.delayed(const Duration(milliseconds: 200));
+        if (!mounted) return;
+        Navigator.of(context).popUntil((route) => route.isFirst);
+        return;
+      } catch (e) {
+        if (mounted) {
+          setState(() {
+            _serverError = e.toString();
+            _completing = false;
+          });
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Server chưa ghi điểm được, dùng chế độ local: $e')),
+          );
+        }
+      }
+    }
+
+    await widget.onFinish(_earned);
+    if (mounted) Navigator.pop(context);
   }
 
   @override
@@ -41,8 +132,9 @@ class _GuideStepsModalState extends State<GuideStepsModal> {
     final primary = Theme.of(context).colorScheme.primary;
     const border = Color(0xFFE7E1F4);
     final maxDialogHeight = MediaQuery.of(context).size.height - 48;
-    final steps = widget.guide.steps;
-    final step = steps[_index];
+    final guide = _activeGuide;
+    final steps = guide.steps;
+    final step = steps[_index.clamp(0, steps.length - 1)];
 
     Widget bodyText(String text) {
       final lines = text.split('\n');
@@ -90,12 +182,12 @@ class _GuideStepsModalState extends State<GuideStepsModal> {
         width: size,
         height: size,
         decoration: BoxDecoration(
-          color: step.iconBg ?? _fallbackIconBg(widget.guide.category, _index),
+          color: step.iconBg ?? _fallbackIconBg(guide.category, _index),
           borderRadius: BorderRadius.circular(radius),
           border: Border.all(color: const Color(0xFFD8D2E8)),
         ),
         child: Icon(
-          step.icon ?? _fallbackIcon(widget.guide.category, _index),
+          step.icon ?? _fallbackIcon(guide.category, _index),
           size: iconSize,
           color: const Color(0xFF111827),
         ),
@@ -119,6 +211,7 @@ class _GuideStepsModalState extends State<GuideStepsModal> {
 
     Widget completionPill() {
       if (!_isLast) return const SizedBox.shrink();
+      final label = _usingServerGuide ? 'Điểm từ server' : 'Điểm local';
       return Padding(
         padding: const EdgeInsets.only(top: 12),
         child: Container(
@@ -134,7 +227,7 @@ class _GuideStepsModalState extends State<GuideStepsModal> {
               Icon(Icons.stars_rounded, color: const Color(0xFFFFC107).withValues(alpha: 0.95)),
               const SizedBox(width: 8),
               Text(
-                '+$_earned Điểm thưởng Xanh',
+                '+$_earned $label',
                 style: TextStyle(
                   color: const Color(0xFFFFC107).withValues(alpha: 0.95),
                   fontWeight: FontWeight.w900,
@@ -143,6 +236,28 @@ class _GuideStepsModalState extends State<GuideStepsModal> {
             ],
           ),
         ),
+      );
+    }
+
+    Widget serverStatusPill() {
+      if (_loadingServerGuide) {
+        return const _ServerStatusPill(
+          icon: Icons.cloud_sync_rounded,
+          text: 'Đang tải checklist từ server...',
+          color: Color(0xFF2D1676),
+        );
+      }
+      if (_usingServerGuide) {
+        return const _ServerStatusPill(
+          icon: Icons.cloud_done_rounded,
+          text: 'Checklist từ Spring Boot + SQL Server',
+          color: Color(0xFF1F8A5B),
+        );
+      }
+      return _ServerStatusPill(
+        icon: Icons.cloud_off_rounded,
+        text: 'Đang dùng guide local${_serverError == null ? '' : ' - server lỗi'}',
+        color: const Color(0xFFEF6C00),
       );
     }
 
@@ -157,6 +272,8 @@ class _GuideStepsModalState extends State<GuideStepsModal> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            serverStatusPill(),
+            const SizedBox(height: 12),
             Text(
               step.title,
               style: const TextStyle(
@@ -209,7 +326,7 @@ class _GuideStepsModalState extends State<GuideStepsModal> {
                       children: [
                         Expanded(
                           child: Text(
-                            widget.guide.title,
+                            guide.title,
                             style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: Colors.black),
                           ),
                         ),
@@ -240,7 +357,7 @@ class _GuideStepsModalState extends State<GuideStepsModal> {
                       width: double.infinity,
                       height: 52,
                       child: ElevatedButton(
-                        onPressed: _next,
+                        onPressed: _completing ? null : _next,
                         style: ElevatedButton.styleFrom(
                           backgroundColor: const Color(0xFF2D1676),
                           foregroundColor: Colors.white,
@@ -248,10 +365,12 @@ class _GuideStepsModalState extends State<GuideStepsModal> {
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                           textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
                         ),
-                        child: Text(
-                          _isLast ? 'Kết thúc & Nhận điểm' : 'Bước kế tiếp',
-                          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900),
-                        ),
+                        child: _completing
+                            ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                            : Text(
+                                _isLast ? 'Kết thúc & Nhận điểm' : 'Bước kế tiếp',
+                                style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900),
+                              ),
                       ),
                     ),
                   ],
@@ -263,6 +382,73 @@ class _GuideStepsModalState extends State<GuideStepsModal> {
       ),
     );
   }
+}
+
+class _ServerStatusPill extends StatelessWidget {
+  final IconData icon;
+  final String text;
+  final Color color;
+
+  const _ServerStatusPill({required this.icon, required this.text, required this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.10),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: color.withValues(alpha: 0.18)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 16, color: color),
+          const SizedBox(width: 6),
+          Flexible(
+            child: Text(
+              text,
+              style: TextStyle(color: color, fontWeight: FontWeight.w900, fontSize: 12),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+String _keyForCategory(WasteCategory category) {
+  return switch (category) {
+    WasteCategory.hazardous => 'hazardous',
+    WasteCategory.metal => 'metal',
+    WasteCategory.organic => 'organic',
+    WasteCategory.paperCarton => 'paper_carton',
+    WasteCategory.plastic => 'plastic',
+    WasteCategory.rubberTire => 'rubber_tire',
+  };
+}
+
+IconData? _iconFromName(String? name) {
+  return switch (name) {
+    'search' => Icons.search,
+    'water_drop' => Icons.water_drop_outlined,
+    'compress' => Icons.compress,
+    'recycling' => Icons.recycling,
+    'check_circle' => Icons.check_circle_outline,
+    'content_cut' => Icons.content_cut,
+    'inventory_2' => Icons.inventory_2_outlined,
+    'category' => Icons.category_outlined,
+    'opacity' => Icons.opacity,
+    'eco' => Icons.eco_outlined,
+    'cleaning_services' => Icons.cleaning_services_outlined,
+    'warning' => Icons.warning_amber_rounded,
+    'health_and_safety' => Icons.health_and_safety_outlined,
+    'inventory' => Icons.inventory_2_outlined,
+    'block' => Icons.block,
+    'place' => Icons.place_outlined,
+    'tire_repair' => Icons.tire_repair_outlined,
+    _ => null,
+  };
 }
 
 IconData _fallbackIcon(WasteCategory category, int index) {
