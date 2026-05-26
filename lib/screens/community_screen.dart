@@ -30,6 +30,16 @@ class _CommunityScreenState extends State<CommunityScreen> {
     _load();
   }
 
+  CommunityDto? _pickSelectedCommunity(List<CommunityDto> communities) {
+    if (communities.isEmpty) return null;
+    final currentId = _selected?.id;
+    if (currentId == null) return communities.first;
+    for (final community in communities) {
+      if (community.id == currentId) return community;
+    }
+    return communities.first;
+  }
+
   Future<void> _load() async {
     setState(() {
       _loading = true;
@@ -50,9 +60,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
         return;
       }
       final communities = await _api.getCommunities();
-      final selected = _selected == null
-          ? (communities.isNotEmpty ? communities.first : null)
-          : communities.where((c) => c.id == _selected!.id).cast<CommunityDto?>().firstOrNull ?? (communities.isNotEmpty ? communities.first : null);
+      final selected = _pickSelectedCommunity(communities);
       setState(() {
         _loggedIn = true;
         _communities = communities;
