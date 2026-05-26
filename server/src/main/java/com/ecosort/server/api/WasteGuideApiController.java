@@ -87,6 +87,14 @@ public class WasteGuideApiController {
         return new UserPointDto(user.getId(), user.getDisplayName(), user.getTotalPoints());
     }
 
+    @GetMapping("/points/leaderboard")
+    public List<UserPointDto> leaderboard() {
+        return users.findTop20ByStatusOrderByTotalPointsDesc("ACTIVE")
+                .stream()
+                .map(u -> new UserPointDto(u.getId(), u.getDisplayName(), u.getTotalPoints()))
+                .toList();
+    }
+
     public record CategoryDto(Long id, String key, String label, String description, String binLabel, Boolean recyclable) {
         static CategoryDto from(WasteCategory c) {
             return new CategoryDto(c.getId(), c.getKey(), c.getLabel(), c.getDescription(), c.getBinLabel(), c.getRecyclable());
