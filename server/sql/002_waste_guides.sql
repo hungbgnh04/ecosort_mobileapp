@@ -1,20 +1,17 @@
 USE EcoSortCommunityDB;
 GO
 
-IF OBJECT_ID(N'dbo.waste_guide_steps', N'U') IS NULL
+IF OBJECT_ID(N'dbo.waste_categories', N'U') IS NULL
 BEGIN
-    CREATE TABLE dbo.waste_guide_steps (
+    CREATE TABLE dbo.waste_categories (
         id BIGINT IDENTITY(1,1) NOT NULL PRIMARY KEY,
-        guide_id BIGINT NOT NULL,
-        step_order INT NOT NULL,
-        title NVARCHAR(255) NOT NULL,
-        body NVARCHAR(MAX) NOT NULL,
-        points INT NOT NULL CONSTRAINT df_waste_guide_steps_points DEFAULT 1,
-        icon_name NVARCHAR(100) NULL,
-        image_asset NVARCHAR(1000) NULL,
-        created_at DATETIME2 NOT NULL CONSTRAINT df_waste_guide_steps_created_at DEFAULT SYSUTCDATETIME(),
-        CONSTRAINT fk_waste_guide_steps_guide FOREIGN KEY (guide_id) REFERENCES dbo.waste_guides(id),
-        CONSTRAINT ck_waste_guide_steps_points CHECK (points >= 0)
+        category_key NVARCHAR(100) NOT NULL UNIQUE,
+        label NVARCHAR(255) NOT NULL,
+        description NVARCHAR(1000) NULL,
+        bin_label NVARCHAR(255) NULL,
+        recyclable BIT NOT NULL CONSTRAINT df_waste_categories_recyclable DEFAULT 0,
+        created_at DATETIME2 NOT NULL CONSTRAINT df_waste_categories_created_at DEFAULT SYSUTCDATETIME(),
+        updated_at DATETIME2 NOT NULL CONSTRAINT df_waste_categories_updated_at DEFAULT SYSUTCDATETIME()
     );
 END
 GO
@@ -35,23 +32,23 @@ BEGIN
 END
 GO
 
-IF OBJECT_ID(N'dbo.waste_categories', N'U') IS NULL
+IF OBJECT_ID(N'dbo.waste_guide_steps', N'U') IS NULL
 BEGIN
-    CREATE TABLE dbo.waste_categories (
+    CREATE TABLE dbo.waste_guide_steps (
         id BIGINT IDENTITY(1,1) NOT NULL PRIMARY KEY,
-        category_key NVARCHAR(100) NOT NULL UNIQUE,
-        label NVARCHAR(255) NOT NULL,
-        description NVARCHAR(1000) NULL,
-        bin_label NVARCHAR(255) NULL,
-        recyclable BIT NOT NULL CONSTRAINT df_waste_categories_recyclable DEFAULT 0,
-        created_at DATETIME2 NOT NULL CONSTRAINT df_waste_categories_created_at DEFAULT SYSUTCDATETIME(),
-        updated_at DATETIME2 NOT NULL CONSTRAINT df_waste_categories_updated_at DEFAULT SYSUTCDATETIME()
+        guide_id BIGINT NOT NULL,
+        step_order INT NOT NULL,
+        title NVARCHAR(255) NOT NULL,
+        body NVARCHAR(MAX) NOT NULL,
+        points INT NOT NULL CONSTRAINT df_waste_guide_steps_points DEFAULT 1,
+        icon_name NVARCHAR(100) NULL,
+        image_asset NVARCHAR(1000) NULL,
+        created_at DATETIME2 NOT NULL CONSTRAINT df_waste_guide_steps_created_at DEFAULT SYSUTCDATETIME(),
+        CONSTRAINT fk_waste_guide_steps_guide FOREIGN KEY (guide_id) REFERENCES dbo.waste_guides(id),
+        CONSTRAINT ck_waste_guide_steps_points CHECK (points >= 0)
     );
 END
 GO
-
--- In case tables were created out of order in a fresh DB, rerun missing FK setup is intentionally omitted.
--- The Docker init.sql creates core tables first; this script is idempotent for seed data.
 
 IF NOT EXISTS (SELECT 1 FROM dbo.waste_categories WHERE category_key = N'plastic')
 BEGIN
@@ -78,35 +75,30 @@ BEGIN
     INSERT INTO dbo.waste_guides (category_id, title, summary, recommended_bin, active)
     VALUES (@plastic, N'Checklist xử lý rác nhựa', N'Kiểm tra độ sạch, làm ráo và ép gọn trước khi đưa vào tái chế.', N'Thùng tái chế nhựa', 1);
 END
-GO
 
 IF @paper IS NOT NULL AND NOT EXISTS (SELECT 1 FROM dbo.waste_guides WHERE category_id = @paper)
 BEGIN
     INSERT INTO dbo.waste_guides (category_id, title, summary, recommended_bin, active)
     VALUES (@paper, N'Checklist xử lý giấy/carton', N'Giấy chỉ nên tái chế khi còn khô, sạch và không dính dầu/hóa chất.', N'Thùng giấy tái chế', 1);
 END
-GO
 
 IF @organic IS NOT NULL AND NOT EXISTS (SELECT 1 FROM dbo.waste_guides WHERE category_id = @organic)
 BEGIN
     INSERT INTO dbo.waste_guides (category_id, title, summary, recommended_bin, active)
     VALUES (@organic, N'Checklist xử lý rác hữu cơ', N'Tách bao bì, giảm nước rỉ và đưa vào thùng hữu cơ hoặc ủ compost.', N'Thùng rác hữu cơ', 1);
 END
-GO
 
 IF @metal IS NOT NULL AND NOT EXISTS (SELECT 1 FROM dbo.waste_guides WHERE category_id = @metal)
 BEGIN
     INSERT INTO dbo.waste_guides (category_id, title, summary, recommended_bin, active)
     VALUES (@metal, N'Checklist xử lý kim loại', N'Làm sạch tương đối, tránh cạnh sắc và gom riêng phế liệu kim loại.', N'Thùng kim loại / phế liệu', 1);
 END
-GO
 
 IF @hazardous IS NOT NULL AND NOT EXISTS (SELECT 1 FROM dbo.waste_guides WHERE category_id = @hazardous)
 BEGIN
     INSERT INTO dbo.waste_guides (category_id, title, summary, recommended_bin, active)
     VALUES (@hazardous, N'Checklist xử lý rác nguy hại', N'Không bỏ chung rác thường; cần đóng gói an toàn và đưa đến điểm tiếp nhận.', N'Điểm tiếp nhận rác nguy hại', 1);
 END
-GO
 
 IF @rubber IS NOT NULL AND NOT EXISTS (SELECT 1 FROM dbo.waste_guides WHERE category_id = @rubber)
 BEGIN
@@ -130,7 +122,6 @@ BEGIN
     (@guide_plastic, 3, N'Ép gọn', N'Ép dẹp chai hoặc xếp gọn ly/hộp nhựa để giảm thể tích trước khi bỏ vào thùng.', 2, N'compress'),
     (@guide_plastic, 4, N'Bỏ đúng thùng', N'Đưa vào thùng tái chế nhựa hoặc điểm thu gom nhựa sạch.', 1, N'recycling');
 END
-GO
 
 IF @guide_paper IS NOT NULL AND NOT EXISTS (SELECT 1 FROM dbo.waste_guide_steps WHERE guide_id = @guide_paper)
 BEGIN
@@ -140,7 +131,6 @@ BEGIN
     (@guide_paper, 3, N'Gấp phẳng', N'Gấp hoặc ép phẳng thùng carton để tiết kiệm không gian.', 2, N'inventory_2'),
     (@guide_paper, 4, N'Bỏ đúng nơi', N'Đưa vào thùng giấy tái chế hoặc điểm thu gom giấy/carton.', 1, N'recycling');
 END
-GO
 
 IF @guide_organic IS NOT NULL AND NOT EXISTS (SELECT 1 FROM dbo.waste_guide_steps WHERE guide_id = @guide_organic)
 BEGIN
@@ -149,7 +139,6 @@ BEGIN
     (@guide_organic, 2, N'Giảm nước rỉ', N'Đổ bớt nước, để ráo tương đối và buộc kín nếu có mùi.', 1, N'opacity'),
     (@guide_organic, 3, N'Đưa vào thùng hữu cơ', N'Bỏ vào thùng rác hữu cơ hoặc khu ủ compost nếu địa phương hỗ trợ.', 2, N'eco');
 END
-GO
 
 IF @guide_metal IS NOT NULL AND NOT EXISTS (SELECT 1 FROM dbo.waste_guide_steps WHERE guide_id = @guide_metal)
 BEGIN
@@ -158,7 +147,6 @@ BEGIN
     (@guide_metal, 2, N'Chú ý cạnh sắc', N'Nếu vật kim loại có cạnh sắc, bọc lại hoặc để trong hộp cứng trước khi gom.', 1, N'warning'),
     (@guide_metal, 3, N'Gom riêng kim loại', N'Đưa vào thùng kim loại, điểm phế liệu hoặc cơ sở thu mua phù hợp.', 2, N'recycling');
 END
-GO
 
 IF @guide_hazardous IS NOT NULL AND NOT EXISTS (SELECT 1 FROM dbo.waste_guide_steps WHERE guide_id = @guide_hazardous)
 BEGIN
@@ -168,7 +156,6 @@ BEGIN
     (@guide_hazardous, 3, N'Không bỏ rác thường', N'Tuyệt đối không bỏ chung với rác sinh hoạt hoặc rác tái chế thông thường.', 1, N'block'),
     (@guide_hazardous, 4, N'Mang đến điểm tiếp nhận', N'Đưa đến điểm thu pin, rác điện tử, hóa chất hoặc điểm tiếp nhận rác nguy hại.', 2, N'place');
 END
-GO
 
 IF @guide_rubber IS NOT NULL AND NOT EXISTS (SELECT 1 FROM dbo.waste_guide_steps WHERE guide_id = @guide_rubber)
 BEGIN
