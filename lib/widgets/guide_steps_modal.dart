@@ -33,8 +33,9 @@ class _GuideStepsModalState extends State<GuideStepsModal> {
   int? _serverGuideId;
 
   WasteGuide get _activeGuide => _serverGuide ?? widget.guide;
+  List<GuideStep> get _activeSteps => _activeGuide.steps.isEmpty ? widget.guide.steps : _activeGuide.steps;
   bool get _usingServerGuide => _serverGuide != null && _serverGuideId != null;
-  bool get _isLast => _index == _activeGuide.steps.length - 1;
+  bool get _isLast => _activeSteps.isEmpty || _index == _activeSteps.length - 1;
 
   @override
   void initState() {
@@ -45,6 +46,9 @@ class _GuideStepsModalState extends State<GuideStepsModal> {
   Future<void> _loadServerGuide() async {
     try {
       final dto = await WasteGuideApiService.instance.getGuide(_keyForCategory(widget.guide.category));
+      if (dto.steps.isEmpty) {
+        throw CommunityApiException('Server guide không có bước hướng dẫn.');
+      }
       if (!mounted) return;
       setState(() {
         _serverGuideId = dto.id;
@@ -70,6 +74,8 @@ class _GuideStepsModalState extends State<GuideStepsModal> {
               )
               .toList(),
         );
+        _index = 0;
+        _earned = 0;
         _loadingServerGuide = false;
         _serverError = null;
       });
@@ -83,9 +89,8 @@ class _GuideStepsModalState extends State<GuideStepsModal> {
   }
 
   Future<void> _next() async {
-    if (_completing) return;
-    final guide = _activeGuide;
-    final step = guide.steps[_index];
+    if (_completing || _activeSteps.isEmpty) return;
+    final step = _activeSteps[_index];
     _earned += step.points;
 
     if (_isLast) {
@@ -133,8 +138,17 @@ class _GuideStepsModalState extends State<GuideStepsModal> {
     const border = Color(0xFFE7E1F4);
     final maxDialogHeight = MediaQuery.of(context).size.height - 48;
     final guide = _activeGuide;
-    final steps = guide.steps;
-    final step = steps[_index.clamp(0, steps.length - 1)];
+    final steps = _activeSteps;
+
+    if (steps.isEmpty) {
+      return _GuideErrorDialog(
+        message: 'Không có bước hướng dẫn để hiển thị.',
+        onClose: () => Navigator.pop(context),
+      );
+    }
+
+    final safeIndex = _index.clamp(0, steps.length - 1).toInt();
+    final step = steps[safeIndex];
 
     Widget bodyText(String text) {
       final lines = text.split('\n');
@@ -162,7 +176,7 @@ class _GuideStepsModalState extends State<GuideStepsModal> {
       return Row(
         mainAxisAlignment: MainAxisAlignment.center,
         children: List.generate(steps.length, (i) {
-          final active = i == _index;
+          final active = i == safeIndex;
           return AnimatedContainer(
             duration: const Duration(milliseconds: 180),
             margin: const EdgeInsets.symmetric(horizontal: 3),
@@ -182,12 +196,12 @@ class _GuideStepsModalState extends State<GuideStepsModal> {
         width: size,
         height: size,
         decoration: BoxDecoration(
-          color: step.iconBg ?? _fallbackIconBg(guide.category, _index),
+          color: step.iconBg ?? _fallbackIconBg(guide.category, safeIndex),
           borderRadius: BorderRadius.circular(radius),
           border: Border.all(color: const Color(0xFFD8D2E8)),
         ),
         child: Icon(
-          step.icon ?? _fallbackIcon(guide.category, _index),
+          step.icon ?? _fallbackIcon(guide.category, safeIndex),
           size: iconSize,
           color: const Color(0xFF111827),
         ),
@@ -379,6 +393,39 @@ class _GuideStepsModalState extends State<GuideStepsModal> {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _GuideErrorDialog extends StatelessWidget {
+  final String message;
+  final VoidCallback onClose;
+
+  const _GuideErrorDialog({required this.message, required this.onClose});
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.black.withValues(alpha: 0.50),
+      child: Center(
+        child: Container(
+          margin: const EdgeInsets.all(18),
+          padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(22)),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.error_outline_rounded, color: Color(0xFFEF6C00), size: 42),
+              const SizedBox(height: 10),
+              const Text('Không mở được hướng dẫn', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 18)),
+              const SizedBox(height: 6),
+              Text(message, textAlign: TextAlign.center),
+              const SizedBox(height: 14),
+              FilledButton(onPressed: onClose, child: const Text('Đóng')),
+            ],
+          ),
+        ),
       ),
     );
   }
