@@ -10,7 +10,13 @@ import 'rewards_screen.dart';
 import 'scan_camera_screen.dart';
 import 'waste_result_screen.dart';
 
-/// HomeScreen v2 – bám theo thiết kế mock (points + rank + CTA tròn + quick actions + lịch sử).
+/// Trang chủ bản tối ưu hiệu năng.
+///
+/// Lý do refactor:
+/// - Bản cũ dùng SingleChildScrollView + GridView shrinkWrap + nhiều shadow/gradient.
+/// - Trên emulator/thiết bị yếu có thể gây jank, log RenderEngineTimes maximum size[64]
+///   và cảm giác app bị treo khi kéo lên/xuống.
+/// - Bản này dùng một ListView chính, section nhẹ, không nested scroll.
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
 
@@ -19,6 +25,8 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
+  static const Color _primary = Color(0xFF2D1676);
+
   int _points = 0;
   int _streak = 0;
   String _name = 'Bạn';
@@ -33,244 +41,149 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _load() async {
-    final profile = await UserProfileService.instance.getProfile();
-    final pts = await PointsService.instance.getTotal();
-    final streak = await PointsService.instance.getStreak();
-    final hist = await PointsService.instance.getHistory(limit: 10);
-    if (!mounted) return;
-    setState(() {
-      _name = profile.displayName;
-      _photoUrl = profile.photoUrl;
-      _points = pts;
-      _streak = streak;
-      _history = hist;
-      _loading = false;
-    });
+    try {
+      final profile = await UserProfileService.instance.getProfile();
+      final pts = await PointsService.instance.getTotal();
+      final streak = await PointsService.instance.getStreak();
+      final hist = await PointsService.instance.getHistory(limit: 10);
+      if (!mounted) return;
+      setState(() {
+        _name = profile.displayName;
+        _photoUrl = profile.photoUrl;
+        _points = pts;
+        _streak = streak;
+        _history = hist;
+        _loading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _loading = false);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    // Keep the same UTC purple accent as Camera screen.
-    // (Used by scan frame + shutter ring in ScanCameraScreen)
-    final primary = const Color(0xFF2D1676);
-    const double modelAcc = 0.954; // val accuracy (Top-1) from latest training
-    const int dsTrain = 35545;
-    const int dsVal = 7616;
-    const int dsTest = 7617;
-
-
     return SafeArea(
       child: RefreshIndicator(
         onRefresh: _load,
-        child: SingleChildScrollView(
+        child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.fromLTRB(18, 14, 18, 28),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _Header(
-                name: _name,
-                photoUrl: _photoUrl,
-                primary: primary,
+          children: [
+            _Header(name: _name, photoUrl: _photoUrl),
+            const SizedBox(height: 14),
+            _PointsCard(loading: _loading, points: _points, streak: _streak),
+            const SizedBox(height: 18),
+            Center(
+              child: _ScanButton(
+                onTap: () async {
+                  await Navigator.push(context, MaterialPageRoute(builder: (_) => const ScanCameraScreen()));
+                  await _load();
+                },
               ),
-              const SizedBox(height: 14),
-
-              _PointsRankCard(
-                loading: _loading,
-                points: _points,
-                streak: _streak,
-                primary: primary,
-              ),
-              const SizedBox(height: 18),
-
-              Center(
-                child: _ScanCta(
-                  primary: primary,
-                  onTap: () async {
-                    await Navigator.push(
-                      context,
-                      MaterialPageRoute(builder: (_) => const ScanCameraScreen()),
-                    );
-                    await _load();
-                  },
+            ),
+            const SizedBox(height: 18),
+            const _SectionTitle('Tiện ích nhanh'),
+            const SizedBox(height: 10),
+            _ActionGridLite(
+              children: [
+                _ActionTile(
+                  title: 'Hướng dẫn',
+                  subtitle: '6 nhóm rác',
+                  icon: Icons.menu_book_rounded,
+                  color: _primary,
+                  onTap: () => _openGuidePicker(context),
                 ),
-              ),
-              const SizedBox(height: 14),
-              Center(
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withOpacity(0.72),
-                    borderRadius: BorderRadius.circular(999),
-                    border: Border.all(color: const Color(0xFFE7E1F4)),
-                  ),
-                  child: const Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text('Chụp 1 vật', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF6B7280))),
-                      SizedBox(width: 8),
-                      Icon(Icons.arrow_forward_rounded, size: 14, color: Color(0xFF9CA3AF)),
-                      SizedBox(width: 8),
-                      Text('AI phân loại', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF6B7280))),
-                      SizedBox(width: 8),
-                      Icon(Icons.arrow_forward_rounded, size: 14, color: Color(0xFF9CA3AF)),
-                      SizedBox(width: 8),
-                      Text('Hướng dẫn', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF6B7280))),
-                    ],
-                  ),
-                ),
-              ),
-
-
-              const SizedBox(height: 22),
-              const Text('Tiện ích nhanh', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w900)),
-              const SizedBox(height: 10),
-              GridView.count(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                crossAxisCount: 2,
-                crossAxisSpacing: 12,
-                mainAxisSpacing: 12,
-                childAspectRatio: 1.05,
-                children: [
-                  _QuickActionCard(
-                    title: 'Hướng dẫn',
-                    subtitle: '6 nhóm rác • Cách xử lý',
-                    icon: Icons.menu_book_rounded,
-                    bg: const Color(0xFFF2EFFA),
-                    iconColor: const Color(0xFF2D1676),
-                    onTap: () => _openGuidePicker(context),
-                  ),
-                  _QuickActionCard(
-                    title: 'Bản đồ',
-                    subtitle: 'Điểm thu gom • Chỉ đường',
-                    icon: Icons.map_rounded,
-                    bg: const Color(0xFFEAF6FF),
-                    iconColor: const Color(0xFF1976D2),
-                    onTap: () => Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => const MapScreen(
-                          title: 'Điểm thu gom gần bạn',
-                          source: 'home',
-                          highlightNearest: true,
-                        ),
+                _ActionTile(
+                  title: 'Bản đồ',
+                  subtitle: 'Điểm thu gom',
+                  icon: Icons.map_rounded,
+                  color: const Color(0xFF1976D2),
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => const MapScreen(
+                        title: 'Điểm thu gom gần bạn',
+                        source: 'home',
+                        highlightNearest: true,
                       ),
                     ),
                   ),
-                  _QuickActionCard(
-                    title: 'Thử thách',
-                    subtitle: 'Nhiệm vụ xanh • Nhận điểm',
-                    icon: Icons.emoji_events_rounded,
-                    bg: const Color(0xFFFFF2DE),
-                    iconColor: const Color(0xFFEF6C00),
-                    onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const RewardsScreen())),
-                  ),
-                  _QuickActionCard(
-                    title: 'Thành tích',
-                    subtitle: 'Hồ sơ • Huy hiệu & thống kê',
-                    icon: Icons.star_rounded,
-                    bg: const Color(0xFFF3E8FF),
-                    iconColor: const Color(0xFF7C3AED),
-                    onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ProfileScreen())),
-                  ),
-                ],
-              ),
-
-              const SizedBox(height: 18),
-              const Text('Cộng đồng & bản đồ', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w900)),
-              const SizedBox(height: 10),
-              GridView.count(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                crossAxisCount: 2,
-                crossAxisSpacing: 12,
-                mainAxisSpacing: 12,
-                childAspectRatio: 1.05,
-                children: [
-                  _QuickActionCard(
-                    title: 'Hội nhóm',
-                    subtitle: 'Tham gia nhóm • Thi đua xanh',
-                    icon: Icons.groups_rounded,
-                    bg: const Color(0xFFF2EFFA),
-                    iconColor: const Color(0xFF2D1676),
-                    onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CommunityScreen())),
-                  ),
-                  _QuickActionCard(
-                    title: 'Map nâng cao',
-                    subtitle: 'Gần bạn • Lọc theo loại rác',
-                    icon: Icons.map_outlined,
-                    bg: const Color(0xFFEAF6FF),
-                    iconColor: const Color(0xFF1976D2),
-                    onTap: () => Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => const MapScreen(
-                          title: 'Bản đồ thu gom nâng cao',
-                          source: 'home_advanced',
-                          highlightNearest: true,
-                        ),
+                ),
+                _ActionTile(
+                  title: 'Thử thách',
+                  subtitle: 'Nhận điểm xanh',
+                  icon: Icons.emoji_events_rounded,
+                  color: const Color(0xFFEF6C00),
+                  onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const RewardsScreen())),
+                ),
+                _ActionTile(
+                  title: 'Thành tích',
+                  subtitle: 'Hồ sơ xanh',
+                  icon: Icons.star_rounded,
+                  color: const Color(0xFF7C3AED),
+                  onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ProfileScreen())),
+                ),
+              ],
+            ),
+            const SizedBox(height: 18),
+            const _SectionTitle('Cộng đồng & bản đồ'),
+            const SizedBox(height: 10),
+            _ActionGridLite(
+              children: [
+                _ActionTile(
+                  title: 'Hội nhóm',
+                  subtitle: 'Thi đua xanh',
+                  icon: Icons.groups_rounded,
+                  color: _primary,
+                  onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CommunityScreen())),
+                ),
+                _ActionTile(
+                  title: 'Map nâng cao',
+                  subtitle: 'Lọc loại rác',
+                  icon: Icons.map_outlined,
+                  color: const Color(0xFF1976D2),
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => const MapScreen(
+                        title: 'Bản đồ thu gom nâng cao',
+                        source: 'home_advanced',
+                        highlightNearest: true,
                       ),
                     ),
                   ),
-                ],
-              ),
-
-              const SizedBox(height: 22),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Text('Lịch sử gần đây', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w900)),
-                  TextButton(
-                    onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ProfileScreen())),
-                    child: Text('Xem tất cả', style: TextStyle(color: primary, fontWeight: FontWeight.w800)),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 6),
-
-              if (_loading)
-                const _SkeletonHistory()
-              else if (_history.isEmpty)
-                Container(
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: const Color(0xFFE7E1F4)),
-                  ),
-                  child: const Text(
-                    'Chưa có hoạt động nào. Hãy thử chụp & phân loại một món rác nhé!',
-                    style: TextStyle(fontWeight: FontWeight.w700, color: Color(0xFF6B7280)),
-                  ),
-                )
-              else
-                Column(
-                  children: _history.take(3).map((e) {
-                    return Padding(
+                ),
+              ],
+            ),
+            const SizedBox(height: 22),
+            Row(
+              children: [
+                const Expanded(child: _SectionTitle('Lịch sử gần đây')),
+                TextButton(
+                  onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ProfileScreen())),
+                  child: const Text('Xem tất cả', style: TextStyle(color: _primary, fontWeight: FontWeight.w800)),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            if (_loading)
+              const _LiteCard(child: Text('Đang tải lịch sử...', style: TextStyle(fontWeight: FontWeight.w700, color: Color(0xFF6B7280))))
+            else if (_history.isEmpty)
+              const _LiteCard(child: Text('Chưa có hoạt động nào. Hãy thử chụp & phân loại một món rác nhé!', style: TextStyle(fontWeight: FontWeight.w700, color: Color(0xFF6B7280))))
+            else
+              ..._history.take(3).map(
+                    (e) => Padding(
                       padding: const EdgeInsets.only(bottom: 10),
                       child: _HistoryTile(
                         e: e,
-                        primary: primary,
-                        onFixLabel: () {
-                          // For now: send user to profile where history lives.
-                          Navigator.push(context, MaterialPageRoute(builder: (_) => const ProfileScreen()));
-                        },
+                        onFixLabel: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ProfileScreen())),
                       ),
-                    );
-                  }).toList(),
-                ),
-
-              const SizedBox(height: 14),
-              _ModelHint(
-                acc: modelAcc,
-                trainN: dsTrain,
-                valN: dsVal,
-                testN: dsTest,
-              ),
-            ],
-          ),
+                    ),
+                  ),
+            const SizedBox(height: 14),
+            const _ModelHintLite(),
+          ],
         ),
       ),
     );
@@ -281,9 +194,7 @@ class _HomeScreenState extends State<HomeScreen> {
       context: context,
       showDragHandle: true,
       backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
-      ),
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
       builder: (ctx) {
         final items = <({String key, WasteGuide guide})>[
           (key: 'hazardous', guide: kHazardousGuide),
@@ -307,11 +218,8 @@ class _HomeScreenState extends State<HomeScreen> {
                 leading: Container(
                   width: 40,
                   height: 40,
-                  decoration: BoxDecoration(
-                    color: Theme.of(context).colorScheme.primary.withOpacity(0.12),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Icon(Icons.recycling_rounded, color: Theme.of(context).colorScheme.primary),
+                  decoration: BoxDecoration(color: _primary.withValues(alpha: 0.10), borderRadius: BorderRadius.circular(12)),
+                  child: const Icon(Icons.recycling_rounded, color: _primary),
                 ),
                 title: Text(g.title, style: const TextStyle(fontWeight: FontWeight.w900)),
                 subtitle: Text(g.summary, maxLines: 1, overflow: TextOverflow.ellipsis),
@@ -325,16 +233,11 @@ class _HomeScreenState extends State<HomeScreen> {
     );
 
     if (!mounted || selected == null) return;
-
     final guide = guideForKey(selected);
     _openResult(context, key: selected, label: guide.title);
   }
 
-  void _openResult(
-    BuildContext context, {
-    required String key,
-    required String label,
-  }) {
+  void _openResult(BuildContext context, {required String key, required String label}) {
     Navigator.push(
       context,
       MaterialPageRoute(
@@ -349,12 +252,11 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 }
+
 class _Header extends StatelessWidget {
   final String name;
   final String? photoUrl;
-  final Color primary;
-
-  const _Header({required this.name, required this.photoUrl, required this.primary});
+  const _Header({required this.name, required this.photoUrl});
 
   @override
   Widget build(BuildContext context) {
@@ -363,23 +265,8 @@ class _Header extends StatelessWidget {
         Container(
           width: 44,
           height: 44,
-          clipBehavior: Clip.antiAlias,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(14),
-            gradient: LinearGradient(
-              colors: [primary.withValues(alpha: 0.95), primary.withValues(alpha: 0.65)],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: primary.withValues(alpha: 0.25),
-                blurRadius: 18,
-                offset: const Offset(0, 10),
-              )
-            ],
-          ),
           alignment: Alignment.center,
+          decoration: BoxDecoration(color: const Color(0xFF2D1676), borderRadius: BorderRadius.circular(14)),
           child: Image.asset('assets/images/logoECOMeSort1.png', fit: BoxFit.contain),
         ),
         const SizedBox(width: 12),
@@ -387,35 +274,21 @@ class _Header extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
-                'ECOMeSort',
-                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w900, letterSpacing: 1.2, color: Color(0xFF2D1676)),
-              ),
+              const Text('ECOMeSort', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w900, letterSpacing: 1.2, color: Color(0xFF2D1676))),
               const SizedBox(height: 2),
-              Text(
-                'Chào, $name!',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900),
-              ),
+              Text('Chào, $name!', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900)),
             ],
           ),
         ),
         Container(
           width: 40,
           height: 40,
-          padding: const EdgeInsets.all(2),
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            border: Border.all(color: primary.withValues(alpha: 0.25)),
-          ),
-          child: ClipOval(
-            child: Image(
-              image: photoUrl != null && photoUrl!.isNotEmpty
-                  ? NetworkImage(photoUrl!)
-                  : const AssetImage('assets/images/avatar.webp') as ImageProvider,
-              fit: BoxFit.cover,
-            ),
+          decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: const Color(0x332D1676))),
+          clipBehavior: Clip.antiAlias,
+          child: Image(
+            image: photoUrl != null && photoUrl!.isNotEmpty ? NetworkImage(photoUrl!) : const AssetImage('assets/images/avatar.webp') as ImageProvider,
+            fit: BoxFit.cover,
+            errorBuilder: (_, __, ___) => const Icon(Icons.person_rounded, color: Color(0xFF2D1676)),
           ),
         ),
       ],
@@ -423,127 +296,53 @@ class _Header extends StatelessWidget {
   }
 }
 
-class _PointsRankCard extends StatelessWidget {
+class _PointsCard extends StatelessWidget {
   final bool loading;
   final int points;
   final int streak;
-  final Color primary;
-
-  const _PointsRankCard({
-    required this.loading,
-    required this.points,
-    required this.streak,
-    required this.primary,
-  });
+  const _PointsCard({required this.loading, required this.points, required this.streak});
 
   @override
   Widget build(BuildContext context) {
-    final info = _RankInfo.fromPoints(points);
-    final progress = info.nextThreshold == null
-        ? 1.0
-        : ((points - info.currentThreshold) / (info.nextThreshold! - info.currentThreshold)).clamp(0.0, 1.0);
-
-    return Container(
-      padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0xFFE7E1F4)),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.04),
-            blurRadius: 22,
-            offset: const Offset(0, 10),
-          )
-        ],
-      ),
+    final rank = _rankName(points);
+    return _LiteCard(
       child: Row(
         children: [
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text('Điểm tích lũy', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900, color: Color(0xFF9CA3AF), letterSpacing: 1.2)),
-                const SizedBox(height: 4),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Text(
-                      loading ? '…' : '$points',
-                      style: TextStyle(fontSize: 26, fontWeight: FontWeight.w900, color: primary),
-                    ),
-                    const SizedBox(width: 4),
-                    Text(
-                      'pts',
-                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: primary.withOpacity(0.85)),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                Row(
-                  children: [
-                    Icon(Icons.local_fire_department_rounded, size: 14, color: const Color(0xFFEF6C00).withOpacity(0.95)),
-                    const SizedBox(width: 6),
-                    Text(
-                      loading ? '…' : '$streak ngày liên tiếp',
-                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Color(0xFF6B7280)),
-                    ),
-                  ],
-                ),
-              ],
-            ),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text('Điểm tích lũy', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w900, color: Color(0xFF9CA3AF), letterSpacing: 1.1)),
+              const SizedBox(height: 4),
+              Text(loading ? '…' : '$points pts', style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w900, color: Color(0xFF2D1676))),
+            ]),
           ),
-          Container(width: 1, height: 46, color: const Color(0xFFE5E7EB)),
+          Container(width: 1, height: 44, color: const Color(0xFFE5E7EB)),
           const SizedBox(width: 12),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text('Hạng hiện tại', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900, color: Color(0xFF9CA3AF), letterSpacing: 1.2)),
-                const SizedBox(height: 6),
-                Row(
-                  children: [
-                    Container(
-                      width: 10,
-                      height: 10,
-                      decoration: BoxDecoration(color: info.dotColor, shape: BoxShape.circle),
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      loading ? '…' : info.name,
-                      style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w900),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  info.nextLabelText,
-                  style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFF6B7280)),
-                ),
-                const SizedBox(height: 6),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(999),
-                  child: LinearProgressIndicator(
-                    minHeight: 6,
-                    value: loading ? 0.2 : progress,
-                    backgroundColor: const Color(0xFFE5E7EB),
-                    valueColor: AlwaysStoppedAnimation<Color>(primary),
-                  ),
-                ),
-              ],
-            ),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text('Hạng hiện tại', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w900, color: Color(0xFF9CA3AF), letterSpacing: 1.1)),
+              const SizedBox(height: 6),
+              Text(loading ? '…' : rank, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900)),
+              const SizedBox(height: 5),
+              Text(loading ? '…' : '$streak ngày liên tiếp', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Color(0xFF6B7280))),
+            ]),
           ),
         ],
       ),
     );
   }
+
+  static String _rankName(int points) {
+    if (points >= 1000) return 'Eco Master';
+    if (points >= 500) return 'Eco Hero';
+    if (points >= 200) return 'Green Builder';
+    if (points >= 50) return 'Eco Learner';
+    return 'Green Starter';
+  }
 }
 
-class _ScanCta extends StatelessWidget {
-  final Color primary;
+class _ScanButton extends StatelessWidget {
   final VoidCallback onTap;
-
-  const _ScanCta({required this.primary, required this.onTap});
+  const _ScanButton({required this.onTap});
 
   @override
   Widget build(BuildContext context) {
@@ -551,28 +350,15 @@ class _ScanCta extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(999),
       child: Container(
-        width: 210,
-        height: 210,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          gradient: RadialGradient(
-            colors: [primary.withValues(alpha: 0.95), primary.withOpacity(0.75), primary.withValues(alpha: 0.95)],
-            radius: 0.95,
-          ),
-          boxShadow: [
-            BoxShadow(color: primary.withOpacity(0.35), blurRadius: 42, offset: const Offset(0, 18)),
-          ],
-        ),
-        child: Column(
+        width: 180,
+        height: 180,
+        decoration: const BoxDecoration(shape: BoxShape.circle, color: Color(0xFF2D1676)),
+        child: const Column(
           mainAxisAlignment: MainAxisAlignment.center,
-          children: const [
-            Icon(Icons.camera_enhance_rounded, size: 62, color: Colors.white),
+          children: [
+            Icon(Icons.camera_enhance_rounded, size: 56, color: Colors.white),
             SizedBox(height: 8),
-            Text(
-              'CHỤP &\nPHÂN LOẠI',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, letterSpacing: 1.2, fontSize: 16),
-            ),
+            Text('CHỤP &\nPHÂN LOẠI', textAlign: TextAlign.center, style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, letterSpacing: 1.2, fontSize: 16)),
           ],
         ),
       ),
@@ -580,22 +366,40 @@ class _ScanCta extends StatelessWidget {
   }
 }
 
-class _QuickActionCard extends StatelessWidget {
-  final String title;
-  final String? subtitle;
-  final IconData icon;
-  final Color bg;
-  final Color iconColor;
-  final VoidCallback onTap;
+class _SectionTitle extends StatelessWidget {
+  final String text;
+  const _SectionTitle(this.text);
 
-  const _QuickActionCard({
-    required this.title,
-    this.subtitle,
-    required this.icon,
-    required this.bg,
-    required this.iconColor,
-    required this.onTap,
-  });
+  @override
+  Widget build(BuildContext context) {
+    return Text(text, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w900));
+  }
+}
+
+class _ActionGridLite extends StatelessWidget {
+  final List<Widget> children;
+  const _ActionGridLite({required this.children});
+
+  @override
+  Widget build(BuildContext context) {
+    return Wrap(
+      spacing: 12,
+      runSpacing: 12,
+      children: children.map((child) {
+        final width = (MediaQuery.of(context).size.width - 48) / 2;
+        return SizedBox(width: width, child: child);
+      }).toList(),
+    );
+  }
+}
+
+class _ActionTile extends StatelessWidget {
+  final String title;
+  final String subtitle;
+  final IconData icon;
+  final Color color;
+  final VoidCallback onTap;
+  const _ActionTile({required this.title, required this.subtitle, required this.icon, required this.color, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
@@ -603,146 +407,61 @@ class _QuickActionCard extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(18),
       child: Container(
-        // Giảm nhẹ padding để tránh RenderFlex overflow trên một số máy (font scale/DP nhỏ).
+        height: 126,
         padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: const Color(0xFFE7E1F4)),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Container(
-              width: 42,
-              height: 42,
-              decoration: BoxDecoration(
-                color: bg,
-                borderRadius: BorderRadius.circular(14),
-              ),
-              child: Icon(icon, color: iconColor),
-            ),
-            const SizedBox(height: 10),
-            // Expanded giúp phần text tự co lại trong ô GridView, tránh overflow vài pixel.
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w900, color: Color(0xFF374151)),
-                  ),
-                  if (subtitle != null) ...[
-                    const SizedBox(height: 4),
-                    Text(
-                      subtitle!,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF6B7280)),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ],
-        ),
+        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18), border: Border.all(color: const Color(0xFFE7E1F4))),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Container(width: 42, height: 42, decoration: BoxDecoration(color: color.withValues(alpha: 0.10), borderRadius: BorderRadius.circular(14)), child: Icon(icon, color: color)),
+          const Spacer(),
+          Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w900, color: Color(0xFF374151))),
+          const SizedBox(height: 4),
+          Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF6B7280))),
+        ]),
       ),
+    );
+  }
+}
+
+class _LiteCard extends StatelessWidget {
+  final Widget child;
+  const _LiteCard({required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18), border: Border.all(color: const Color(0xFFE7E1F4))),
+      child: child,
     );
   }
 }
 
 class _HistoryTile extends StatelessWidget {
   final PointsEvent e;
-  final Color primary;
   final VoidCallback onFixLabel;
-
-  const _HistoryTile({required this.e, required this.primary, required this.onFixLabel});
+  const _HistoryTile({required this.e, required this.onFixLabel});
 
   @override
   Widget build(BuildContext context) {
     final sign = e.points >= 0 ? '+' : '';
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFE7E1F4)),
-        boxShadow: [
-          BoxShadow(color: Colors.black.withOpacity(0.03), blurRadius: 16, offset: const Offset(0, 10)),
-        ],
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 42,
-            height: 42,
-            decoration: BoxDecoration(
-              color: const Color(0xFFF3F4F6),
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: Icon(_iconForTitle(e.title), color: primary.withOpacity(0.9)),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(e.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w900)),
-                const SizedBox(height: 2),
-                Text(_timeLabel(e.at), style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF6B7280))),
-              ],
-            ),
-          ),
-          // Right side: keep points + feedback separated and aligned,
-          // avoid looking cramped when title is long.
-          SizedBox(
-            width: 78,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Text(
-                  '$sign${e.points}',
-                  maxLines: 1,
-                  overflow: TextOverflow.clip,
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: primary),
-                ),
-                const SizedBox(height: 4),
-                InkWell(
-                  onTap: onFixLabel,
-                  borderRadius: BorderRadius.circular(10),
-                  child: const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-                    child: Text(
-                      'Sai nhãn?',
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w800,
-                        color: Color(0xFF64748B),
-                        decoration: TextDecoration.underline,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
+    return _LiteCard(
+      child: Row(children: [
+        Container(width: 42, height: 42, decoration: BoxDecoration(color: const Color(0xFFF3F4F6), borderRadius: BorderRadius.circular(14)), child: const Icon(Icons.check_circle_rounded, color: Color(0xFF2D1676))),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(e.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w900)),
+            const SizedBox(height: 2),
+            Text(_timeLabel(e.at), style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF6B7280))),
+          ]),
+        ),
+        const SizedBox(width: 8),
+        Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.end, children: [
+          Text('$sign${e.points}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: Color(0xFF2D1676))),
+          InkWell(onTap: onFixLabel, child: const Padding(padding: EdgeInsets.symmetric(vertical: 4), child: Text('Sai nhãn?', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFF64748B), decoration: TextDecoration.underline)))),
+        ]),
+      ]),
     );
-  }
-
-  static IconData _iconForTitle(String t) {
-    final s = t.toLowerCase();
-    if (s.contains('pin') || s.contains('bóng') || s.contains('hazard')) return Icons.battery_alert_rounded;
-    if (s.contains('giấy') || s.contains('paper') || s.contains('carton')) return Icons.receipt_long_rounded;
-    if (s.contains('nhựa') || s.contains('plastic') || s.contains('chai')) return Icons.water_drop_rounded;
-    if (s.contains('hữu cơ') || s.contains('organic') || s.contains('thức ăn')) return Icons.eco_rounded;
-    if (s.contains('kim loại') || s.contains('lon') || s.contains('thủy tinh')) return Icons.recycling_rounded;
-    return Icons.check_circle_rounded;
   }
 
   static String _two(int v) => v.toString().padLeft(2, '0');
@@ -758,181 +477,16 @@ class _HistoryTile extends StatelessWidget {
   }
 }
 
-class _SkeletonHistory extends StatelessWidget {
-  const _SkeletonHistory();
+class _ModelHintLite extends StatelessWidget {
+  const _ModelHintLite();
 
   @override
   Widget build(BuildContext context) {
-    Widget line({double w = double.infinity}) {
-      return Container(
-        height: 10,
-        width: w,
-        decoration: BoxDecoration(color: Colors.black.withOpacity(0.06), borderRadius: BorderRadius.circular(999)),
-      );
-    }
-
-    Widget tile() {
-      return Container(
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: const Color(0xFFE7E1F4)),
-        ),
-        child: Row(
-          children: [
-            Container(
-              width: 42,
-              height: 42,
-              decoration: BoxDecoration(color: Colors.black.withOpacity(0.06), borderRadius: BorderRadius.circular(14)),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  line(w: 160),
-                  const SizedBox(height: 8),
-                  line(w: 120),
-                ],
-              ),
-            ),
-            const SizedBox(width: 12),
-            line(w: 34),
-          ],
-        ),
-      );
-    }
-
-    return Column(
-      children: const [
-        SizedBox(height: 4),
-        _SkeletonTile(),
-        SizedBox(height: 10),
-        _SkeletonTile(),
-        SizedBox(height: 10),
-        _SkeletonTile(),
-      ],
-    );
-  }
-}
-
-class _SkeletonTile extends StatelessWidget {
-  const _SkeletonTile();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFE7E1F4)),
+    return const _LiteCard(
+      child: Text(
+        'AI phân loại rác hỗ trợ nhận diện nhanh. Kết quả nên được xác nhận lại trước khi xử lý rác nguy hại.',
+        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF6B7280)),
       ),
-      child: Row(
-        children: [
-          Container(width: 42, height: 42, decoration: BoxDecoration(color: Colors.black.withOpacity(0.06), borderRadius: BorderRadius.circular(14))),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Container(height: 10, width: 160, decoration: BoxDecoration(color: Colors.black.withOpacity(0.06), borderRadius: BorderRadius.circular(999))),
-                const SizedBox(height: 8),
-                Container(height: 10, width: 120, decoration: BoxDecoration(color: Colors.black.withOpacity(0.06), borderRadius: BorderRadius.circular(999))),
-              ],
-            ),
-          ),
-          const SizedBox(width: 12),
-          Container(height: 10, width: 34, decoration: BoxDecoration(color: Colors.black.withOpacity(0.06), borderRadius: BorderRadius.circular(999))),
-        ],
-      ),
-    );
-  }
-}
-
-class _RankInfo {
-  final String name;
-  final int currentThreshold;
-  final int? nextThreshold;
-  final Color dotColor;
-
-  const _RankInfo({
-    required this.name,
-    required this.currentThreshold,
-    required this.nextThreshold,
-    required this.dotColor,
-  });
-
-  String get nextLabelText {
-    if (nextThreshold == null) return 'Đạt hạng cao nhất';
-    return 'Đến ${_nextName(name)}';
-  }
-
-  static String _nextName(String current) {
-    return switch (current) {
-      'Đồng' => 'Bạc',
-      'Bạc' => 'Vàng',
-      'Vàng' => 'Bạch kim',
-      _ => 'hạng mới',
-    };
-  }
-
-  static _RankInfo fromPoints(int points) {
-    // Simple thresholds for demo UX.
-    if (points >= 1000) {
-      return const _RankInfo(name: 'Bạch kim', currentThreshold: 1000, nextThreshold: null, dotColor: Color(0xFF60A5FA));
-    }
-    if (points >= 500) {
-      return const _RankInfo(name: 'Vàng', currentThreshold: 500, nextThreshold: 1000, dotColor: Color(0xFFF59E0B));
-    }
-    if (points >= 200) {
-      return const _RankInfo(name: 'Bạc', currentThreshold: 200, nextThreshold: 500, dotColor: Color(0xFF2D1676));
-    }
-    return const _RankInfo(name: 'Đồng', currentThreshold: 0, nextThreshold: 200, dotColor: Color(0xFF9CA3AF));
-  }
-}
-class _ModelHint extends StatelessWidget {
-  final double acc;
-  final int trainN;
-  final int valN;
-  final int testN;
-
-  const _ModelHint({
-    required this.acc,
-    required this.trainN,
-    required this.valN,
-    required this.testN,
-  });
-
-  String _fmt(int n) {
-    final s = n.toString();
-    final buf = StringBuffer();
-    for (int i = 0; i < s.length; i++) {
-      final idxFromEnd = s.length - i;
-      buf.write(s[i]);
-      if (idxFromEnd > 1 && idxFromEnd % 3 == 1) buf.write(',');
-    }
-    return buf.toString();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final style = const TextStyle(
-      fontSize: 12,
-      fontWeight: FontWeight.w700,
-      color: Color(0xFF6B7280),
-      height: 1.35,
-    );
-
-    final approx = (acc * 100).round(); // keep it "humble"
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text('• Độ chính xác ước tính: ~$approx% (Beta)', style: style),
-        Text('• Bộ dữ liệu: ${_fmt(trainN)} train • ${_fmt(valN)} val • ${_fmt(testN)} test', style: style),
-        Text('• AI xử lý trên thiết bị • Không tải ảnh lên server', style: style),
-      ],
     );
   }
 }
