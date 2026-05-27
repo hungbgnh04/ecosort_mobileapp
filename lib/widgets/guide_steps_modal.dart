@@ -47,7 +47,7 @@ class _GuideStepsModalState extends State<GuideStepsModal> {
     try {
       final dto = await WasteGuideApiService.instance.getGuide(_keyForCategory(widget.guide.category));
       if (dto.steps.isEmpty) {
-        throw CommunityApiException('Server guide không có bước hướng dẫn.');
+        throw Exception('Server guide không có bước hướng dẫn.');
       }
       if (!mounted) return;
       setState(() {
