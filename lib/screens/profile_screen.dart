@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import '../services/points_service.dart';
 import '../services/google_account_service.dart';
 import '../services/user_profile_service.dart';
-import 'login_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -18,7 +17,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   List<PointsEvent> _history = const [];
   bool _loading = true;
   bool _googleActionLoading = false;
-  UserProfile _profile = const UserProfile(displayName: 'Xuân Phúc', handle: 'ecosort_mobileapp');
+  UserProfile _profile = const UserProfile(displayName: 'Khách', handle: 'guest');
 
   Future<void> _load() async {
     setState(() => _loading = true);
@@ -70,9 +69,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
       await GoogleAccountService.instance.signOut();
       await UserProfileService.instance.clearGoogleLink();
       if (!mounted) return;
-      Navigator.of(context).pushAndRemoveUntil(
-        MaterialPageRoute(builder: (_) => const LoginScreen()),
-        (_) => false,
+      await _load();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Đã đăng xuất. Bạn đang dùng app ở chế độ khách.')),
       );
     } catch (e) {
       if (!mounted) return;
@@ -98,6 +98,25 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final hasEmail = email != null && email.isNotEmpty;
     final showHandle =
         _profile.handle.trim().isNotEmpty && (!hasEmail || _profile.handle.trim().toLowerCase() != email.toLowerCase());
+
+    if (!_loading && !_profile.isGoogleLinked) {
+      return Scaffold(
+        body: SafeArea(
+          child: RefreshIndicator(
+            onRefresh: _load,
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(18, 24, 18, 24),
+              children: [
+                _GuestAccountLock(
+                  loading: _googleActionLoading,
+                  onLogin: _linkGoogle,
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
 
     return Scaffold(
       body: SafeArea(
@@ -251,6 +270,59 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _GuestAccountLock extends StatelessWidget {
+  final bool loading;
+  final VoidCallback onLogin;
+
+  const _GuestAccountLock({
+    required this.loading,
+    required this.onLogin,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    const green = Color(0xFF2D1676);
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF2EFFA),
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: const Color(0xFFE7E1F4)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 52,
+            height: 52,
+            decoration: BoxDecoration(color: green.withValues(alpha: 0.14), shape: BoxShape.circle),
+            child: const Icon(Icons.lock_person_rounded, color: green),
+          ),
+          const SizedBox(height: 14),
+          const Text(
+            'Hồ sơ cần đăng nhập',
+            style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900),
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            'Bạn vẫn có thể quét rác, xem hướng dẫn và bản đồ ở chế độ khách. Đăng nhập Google để đồng bộ hồ sơ, huy hiệu, nhiệm vụ, bảng xếp hạng và dữ liệu điểm thưởng.',
+            style: TextStyle(color: Color(0xFF4B5563), fontWeight: FontWeight.w700, height: 1.35),
+          ),
+          const SizedBox(height: 16),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+              onPressed: loading ? null : onLogin,
+              icon: const Icon(Icons.login_rounded),
+              label: Text(loading ? 'Đang đăng nhập...' : 'Đăng nhập Google'),
+            ),
+          ),
+        ],
       ),
     );
   }

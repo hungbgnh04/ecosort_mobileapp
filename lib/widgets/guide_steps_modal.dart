@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../data/waste_guides.dart';
+import '../services/community_api_service.dart';
 import '../services/waste_guide_api_service.dart';
 
 /// Modal hướng dẫn xử lý theo từng bước, dùng icon card đồng bộ với màn hình kết quả.

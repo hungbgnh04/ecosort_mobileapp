@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../services/points_service.dart';
 import '../services/rewards_firestore_service.dart';
+import 'login_screen.dart';
 
 class RewardsScreen extends StatefulWidget {
   const RewardsScreen({super.key});
@@ -132,6 +133,14 @@ class _RewardsScreenState extends State<RewardsScreen> {
 
   int get _availablePoints => _summary.totalPoints > 0 ? _summary.totalPoints : _points;
 
+  bool get _isGuest => _uid == null;
+
+  Future<void> _openLogin() async {
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => const LoginScreen()));
+    if (!mounted) return;
+    await _load();
+  }
+
   Future<void> _redeemContribution(_ContributionItem item) async {
     if (_redeemingIds.contains(item.id)) return;
     final balance = _availablePoints;
@@ -195,6 +204,13 @@ class _RewardsScreenState extends State<RewardsScreen> {
   }
 
   Widget _buildMissionsTab() {
+    if (_isGuest && !_loading) {
+      return _AccountRequiredPane(
+        title: 'Nhiệm vụ cần tài khoản',
+        description: 'Đăng nhập Google để nhận nhiệm vụ hằng ngày, lưu tiến độ và nhận điểm thưởng vào hồ sơ của bạn.',
+        onLogin: _openLogin,
+      );
+    }
     const cardBg = Color(0xFFF2EFFA);
     return RefreshIndicator(
       onRefresh: _load,
@@ -259,6 +275,13 @@ class _RewardsScreenState extends State<RewardsScreen> {
   }
 
   Widget _buildBadgesTab() {
+    if (_isGuest && !_loading) {
+      return _AccountRequiredPane(
+        title: 'Huy hiệu cần tài khoản',
+        description: 'Huy hiệu được lưu theo tài khoản Google để bạn không mất thành tích khi đổi máy.',
+        onLogin: _openLogin,
+      );
+    }
     const cardBg = Color(0xFFF2EFFA);
     return ListView(
       padding: const EdgeInsets.fromLTRB(18, 14, 18, 24),
@@ -298,6 +321,13 @@ class _RewardsScreenState extends State<RewardsScreen> {
   }
 
   Widget _buildRedeemTab() {
+    if (_isGuest && !_loading) {
+      return _AccountRequiredPane(
+        title: 'Đổi điểm cần tài khoản',
+        description: 'Đăng nhập Google để xác nhận số dư điểm, lưu lịch sử quy đổi và đồng bộ đóng góp xanh.',
+        onLogin: _openLogin,
+      );
+    }
     final contributionItems = const [
       _ContributionItem(
         id: 'native_tree',
@@ -385,6 +415,13 @@ class _RewardsScreenState extends State<RewardsScreen> {
   }
 
   Widget _buildRankingTab() {
+    if (_isGuest && !_loading) {
+      return _AccountRequiredPane(
+        title: 'Ranking cần tài khoản',
+        description: 'Đăng nhập Google để xuất hiện trên bảng xếp hạng và so sánh điểm theo tuần/tháng.',
+        onLogin: _openLogin,
+      );
+    }
     const cardBg = Color(0xFFF2EFFA);
     final myIndex = _uid == null ? -1 : _ranking.indexWhere((x) => x.uid == _uid);
 
@@ -542,6 +579,63 @@ class _MissionSection extends StatelessWidget {
               ),
         ],
       ),
+    );
+  }
+}
+
+class _AccountRequiredPane extends StatelessWidget {
+  final String title;
+  final String description;
+  final VoidCallback onLogin;
+
+  const _AccountRequiredPane({
+    required this.title,
+    required this.description,
+    required this.onLogin,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    const green = Color(0xFF2D1676);
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(18, 20, 18, 24),
+      children: [
+        Container(
+          padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(
+            color: const Color(0xFFF2EFFA),
+            borderRadius: BorderRadius.circular(22),
+            border: Border.all(color: const Color(0xFFE7E1F4)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: 48,
+                height: 48,
+                decoration: BoxDecoration(color: green.withValues(alpha: 0.14), shape: BoxShape.circle),
+                child: const Icon(Icons.lock_person_rounded, color: green),
+              ),
+              const SizedBox(height: 14),
+              Text(title, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900)),
+              const SizedBox(height: 8),
+              Text(
+                description,
+                style: const TextStyle(color: Color(0xFF4B5563), fontWeight: FontWeight.w700, height: 1.35),
+              ),
+              const SizedBox(height: 16),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  onPressed: onLogin,
+                  icon: const Icon(Icons.login_rounded),
+                  label: const Text('Đăng nhập Google'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }

@@ -34,8 +34,8 @@ class UserProfileService {
 
   Future<UserProfile> getProfile() async {
     final sp = await SharedPreferences.getInstance();
-    final name = sp.getString(_kName) ?? 'Xuân Phúc';
-    final handle = sp.getString(_kHandle) ?? 'ecosort_mobileapp';
+    final name = sp.getString(_kName) ?? 'Khách';
+    final handle = sp.getString(_kHandle) ?? 'guest';
     final email = sp.getString(_kEmail);
     final photoUrl = sp.getString(_kPhotoUrl);
     final linked = sp.getBool(_kGoogleLinked) ?? false;
@@ -96,6 +96,8 @@ class UserProfileService {
   Future<void> clearGoogleLink() async {
     final sp = await SharedPreferences.getInstance();
     await sp.setBool(_kGoogleLinked, false);
+    await sp.setString(_kName, 'Khách');
+    await sp.setString(_kHandle, 'guest');
     await sp.remove(_kEmail);
     await sp.remove(_kPhotoUrl);
   }

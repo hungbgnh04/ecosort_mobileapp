@@ -64,6 +64,17 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
+  void _continueAsGuest() {
+    if (Navigator.of(context).canPop()) {
+      Navigator.of(context).pop();
+      return;
+    }
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute(builder: (_) => const RootShell()),
+      (_) => false,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     const green = Color(0xFF2D1676);
@@ -107,7 +118,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                     const SizedBox(height: 8),
                     const Text(
-                      'Bạn cần đăng nhập để đồng bộ hồ sơ, ảnh đại diện và sử dụng ứng dụng.',
+                      'Đăng nhập để đồng bộ hồ sơ, ảnh đại diện, nhiệm vụ, huy hiệu và bảng xếp hạng.',
                       textAlign: TextAlign.center,
                       style: TextStyle(color: Colors.black87, height: 1.35),
                     ),
@@ -149,8 +160,17 @@ class _LoginScreenState extends State<LoginScreen> {
                       ),
                     ),
                     const SizedBox(height: 10),
+                    TextButton(
+                      onPressed: _loading ? null : _continueAsGuest,
+                      child: const Text(
+                        'Tiếp tục ở chế độ khách',
+                        style: TextStyle(fontWeight: FontWeight.w800),
+                      ),
+                    ),
+                    const SizedBox(height: 4),
                     const Text(
-                      'Bắt buộc đăng nhập trước khi vào ứng dụng',
+                      'Chế độ khách vẫn dùng được quét rác, hướng dẫn và bản đồ.',
+                      textAlign: TextAlign.center,
                       style: TextStyle(fontSize: 12, color: Colors.black54),
                     ),
                   ],
