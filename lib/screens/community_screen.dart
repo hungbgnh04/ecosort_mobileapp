@@ -41,13 +41,16 @@ class _CommunityScreenState extends State<CommunityScreen> {
   }
 
   Future<void> _load() async {
+    if (!mounted) return;
     setState(() {
       _loading = true;
       _error = null;
     });
+
     try {
       final profile = await UserProfileService.instance.getProfile();
       if (!profile.isGoogleLinked) {
+        if (!mounted) return;
         setState(() {
           _loggedIn = false;
           _communities = const [];
@@ -55,34 +58,66 @@ class _CommunityScreenState extends State<CommunityScreen> {
           _pendingPosts = const [];
           _events = const [];
           _selected = null;
-          _loading = false;
         });
         return;
       }
+
       await _api.syncCurrentUser();
       final communities = await _api.getCommunities();
       final selected = _pickSelectedCommunity(communities);
+
+      List<PostDto> posts = const [];
+      List<EventDto> events = const [];
+      List<PostDto> pendingPosts = const [];
+
+      if (selected != null && selected.joined) {
+        final results = await Future.wait<dynamic>([
+          _api.getPosts(selected.id),
+          _api.getEvents(selected.id),
+          if (selected.canModerate) _api.getPendingPosts(selected.id) else Future.value(<PostDto>[]),
+        ]);
+        posts = results[0] as List<PostDto>;
+        events = results[1] as List<EventDto>;
+        pendingPosts = results[2] as List<PostDto>;
+      }
+
+      if (!mounted) return;
       setState(() {
         _loggedIn = true;
         _communities = communities;
         _selected = selected;
+        _posts = posts;
+        _events = events;
+        _pendingPosts = pendingPosts;
       });
-      if (selected != null) {
-        await _loadCommunityData(selected);
-      }
     } catch (e) {
+      if (!mounted) return;
       setState(() => _error = e.toString());
     } finally {
       if (mounted) setState(() => _loading = false);
     }
   }
 
-  Future<void> _loadCommunityData(CommunityDto community) async {
+  Future<void> _selectCommunity(CommunityDto community) async {
+    if (_actionLoading) return;
+    setState(() {
+      _selected = community;
+      _posts = const [];
+      _events = const [];
+      _pendingPosts = const [];
+      _error = null;
+    });
+    await _loadSelectedCommunityData(community);
+  }
+
+  Future<void> _loadSelectedCommunityData(CommunityDto community) async {
+    if (!community.joined) return;
     try {
-      final postsFuture = community.joined ? _api.getPosts(community.id) : Future.value(<PostDto>[]);
-      final eventsFuture = community.joined ? _api.getEvents(community.id) : Future.value(<EventDto>[]);
-      final pendingFuture = community.joined && community.canModerate ? _api.getPendingPosts(community.id) : Future.value(<PostDto>[]);
-      final results = await Future.wait([postsFuture, eventsFuture, pendingFuture]);
+      final results = await Future.wait<dynamic>([
+        _api.getPosts(community.id),
+        _api.getEvents(community.id),
+        if (community.canModerate) _api.getPendingPosts(community.id) else Future.value(<PostDto>[]),
+      ]);
       if (!mounted) return;
       setState(() {
         _posts = results[0] as List<PostDto>;
@@ -93,17 +128,6 @@ class _CommunityScreenState extends State<CommunityScreen> {
       if (!mounted) return;
       setState(() => _error = e.toString());
     }
-  }
-
-  Future<void> _selectCommunity(CommunityDto community) async {
-    setState(() {
-      _selected = community;
-      _posts = const [];
-      _events = const [];
-      _pendingPosts = const [];
-      _error = null;
-    });
-    await _loadCommunityData(community);
   }
 
   Future<void> _runAction(Future<void> Function() action) async {
@@ -146,44 +170,42 @@ class _CommunityScreenState extends State<CommunityScreen> {
       showDragHandle: true,
       backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
-      builder: (ctx) {
-        return StatefulBuilder(
-          builder: (ctx, setSheetState) => Padding(
-            padding: EdgeInsets.only(left: 18, right: 18, bottom: MediaQuery.of(ctx).viewInsets.bottom + 18),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(community.canModerate ? 'Đăng bài hội nhóm' : 'Gửi bài chờ duyệt', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
-                const SizedBox(height: 12),
-                DropdownButtonFormField<String>(
-                  value: type,
-                  decoration: const InputDecoration(labelText: 'Loại bài', border: OutlineInputBorder()),
-                  items: const [
-                    DropdownMenuItem(value: 'ANNOUNCEMENT', child: Text('Thông báo')),
-                    DropdownMenuItem(value: 'SHARE', child: Text('Chia sẻ')),
-                    DropdownMenuItem(value: 'QUESTION', child: Text('Câu hỏi')),
-                  ],
-                  onChanged: (value) => setSheetState(() => type = value ?? type),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) => SingleChildScrollView(
+          padding: EdgeInsets.only(left: 18, right: 18, bottom: MediaQuery.of(ctx).viewInsets.bottom + 18),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(community.canModerate ? 'Đăng bài hội nhóm' : 'Gửi bài chờ duyệt', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String>(
+                value: type,
+                decoration: const InputDecoration(labelText: 'Loại bài', border: OutlineInputBorder()),
+                items: const [
+                  DropdownMenuItem(value: 'ANNOUNCEMENT', child: Text('Thông báo')),
+                  DropdownMenuItem(value: 'SHARE', child: Text('Chia sẻ')),
+                  DropdownMenuItem(value: 'QUESTION', child: Text('Câu hỏi')),
+                ],
+                onChanged: (value) => setSheetState(() => type = value ?? type),
+              ),
+              const SizedBox(height: 10),
+              TextField(controller: titleCtrl, decoration: const InputDecoration(labelText: 'Tiêu đề', border: OutlineInputBorder())),
+              const SizedBox(height: 10),
+              TextField(controller: contentCtrl, maxLines: 4, decoration: const InputDecoration(labelText: 'Nội dung', border: OutlineInputBorder())),
+              const SizedBox(height: 14),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  onPressed: () => Navigator.pop(ctx, true),
+                  icon: const Icon(Icons.send_rounded),
+                  label: Text(community.canModerate ? 'Đăng' : 'Gửi duyệt'),
                 ),
-                const SizedBox(height: 10),
-                TextField(controller: titleCtrl, decoration: const InputDecoration(labelText: 'Tiêu đề', border: OutlineInputBorder())),
-                const SizedBox(height: 10),
-                TextField(controller: contentCtrl, maxLines: 4, decoration: const InputDecoration(labelText: 'Nội dung', border: OutlineInputBorder())),
-                const SizedBox(height: 14),
-                SizedBox(
-                  width: double.infinity,
-                  child: FilledButton.icon(
-                    onPressed: () => Navigator.pop(ctx, true),
-                    icon: const Icon(Icons.send_rounded),
-                    label: Text(community.canModerate ? 'Đăng' : 'Gửi duyệt'),
-                  ),
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
-        );
-      },
+        ),
+      ),
     );
 
     final title = titleCtrl.text.trim();
@@ -214,9 +236,9 @@ class _CommunityScreenState extends State<CommunityScreen> {
       showDragHandle: true,
       backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
-      builder: (ctx) {
-        return StatefulBuilder(
-          builder: (ctx, setSheetState) => Padding(
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) => SafeArea(
+          child: SingleChildScrollView(
             padding: EdgeInsets.only(left: 18, right: 18, bottom: MediaQuery.of(ctx).viewInsets.bottom + 18),
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -230,26 +252,23 @@ class _CommunityScreenState extends State<CommunityScreen> {
                 const SizedBox(height: 8),
                 if (error != null)
                   Text(error!, style: const TextStyle(color: Colors.red, fontWeight: FontWeight.w700))
+                else if (comments.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 14),
+                    child: Text('Chưa có bình luận.', style: TextStyle(color: Color(0xFF6B7280), fontWeight: FontWeight.w700)),
+                  )
                 else
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(maxHeight: 240),
-                    child: comments.isEmpty
-                        ? const Padding(
-                            padding: EdgeInsets.symmetric(vertical: 14),
-                            child: Text('Chưa có bình luận.', style: TextStyle(color: Color(0xFF6B7280), fontWeight: FontWeight.w700)),
-                          )
-                        : ListView.separated(
-                            shrinkWrap: true,
-                            itemCount: comments.length,
-                            separatorBuilder: (_, __) => const Divider(height: 16),
-                            itemBuilder: (_, i) => ListTile(
-                              dense: true,
-                              contentPadding: EdgeInsets.zero,
-                              leading: const CircleAvatar(radius: 15, child: Icon(Icons.person_rounded, size: 16)),
-                              title: Text(comments[i].authorName, style: const TextStyle(fontWeight: FontWeight.w900)),
-                              subtitle: Text(comments[i].content),
-                            ),
-                          ),
+                  ...comments.map(
+                    (comment) => Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: ListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        leading: const CircleAvatar(radius: 15, child: Icon(Icons.person_rounded, size: 16)),
+                        title: Text(comment.authorName, style: const TextStyle(fontWeight: FontWeight.w900)),
+                        subtitle: Text(comment.content),
+                      ),
+                    ),
                   ),
                 const SizedBox(height: 10),
                 Row(
@@ -276,23 +295,15 @@ class _CommunityScreenState extends State<CommunityScreen> {
               ],
             ),
           ),
-        );
-      },
+        ),
+      ),
     );
     ctrl.dispose();
   }
 
-  Future<void> _approve(PostDto post) async {
-    await _runAction(() => _api.approvePost(post.id).then((_) {}));
-  }
-
-  Future<void> _reject(PostDto post) async {
-    await _runAction(() => _api.rejectPost(post.id, reason: 'Không phù hợp').then((_) {}));
-  }
-
-  Future<void> _register(EventDto event) async {
-    await _runAction(() => _api.registerEvent(event.id).then((_) {}));
-  }
+  Future<void> _approve(PostDto post) => _runAction(() async => _api.approvePost(post.id));
+  Future<void> _reject(PostDto post) => _runAction(() async => _api.rejectPost(post.id, reason: 'Không phù hợp'));
+  Future<void> _register(EventDto event) => _runAction(() async => _api.registerEvent(event.id));
 
   Future<void> _confirm(EventDto event) async {
     final participantId = event.participantId;
@@ -300,7 +311,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Thành viên cần đăng ký trước khi xác nhận.')));
       return;
     }
-    await _runAction(() => _api.confirmAttendance(eventId: event.id, participantId: participantId).then((_) {}));
+    await _runAction(() async => _api.confirmAttendance(eventId: event.id, participantId: participantId));
   }
 
   @override
@@ -320,6 +331,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
       body: RefreshIndicator(
         onRefresh: _load,
         child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.fromLTRB(18, 14, 18, 88),
           children: [
             _HeroCard(loggedIn: _loggedIn),
@@ -361,40 +373,20 @@ class _CommunityScreenState extends State<CommunityScreen> {
               const _EmptyState(icon: Icons.touch_app_rounded, title: 'Chọn hội nhóm', message: 'Chọn một hội nhóm để xem bài viết và sự kiện.')
             else if (selected != null && !selected.joined)
               const _EmptyState(icon: Icons.lock_open_rounded, title: 'Tham gia để tương tác', message: 'Sau khi tham gia, bạn có thể xem bài, gửi bài, bình luận và đăng ký sự kiện.')
-            else if (selected != null)
-              DefaultTabController(
-                length: canModerate ? 4 : 3,
-                child: Column(
-                  children: [
-                    Container(
-                      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16), border: Border.all(color: const Color(0xFFE7E1F4))),
-                      child: TabBar(
-                        labelColor: const Color(0xFF2D1676),
-                        unselectedLabelColor: const Color(0xFF6B7280),
-                        indicatorColor: const Color(0xFF2D1676),
-                        tabs: [
-                          Tab(text: 'Bài viết (${_posts.length})'),
-                          Tab(text: 'Sự kiện (${_events.length})'),
-                          const Tab(text: 'Tổng quan'),
-                          if (canModerate) Tab(text: 'Duyệt (${_pendingPosts.length})'),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    SizedBox(
-                      height: canModerate ? 590 : 540,
-                      child: TabBarView(
-                        children: [
-                          _PostsTab(posts: _posts, onOpen: _openPost),
-                          _EventsTab(events: _events, canConfirm: canModerate, onRegister: _register, onConfirm: _confirm),
-                          _OverviewTab(community: selected),
-                          if (canModerate) _ModerationTab(posts: _pendingPosts, onApprove: _approve, onReject: _reject),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+            else if (selected != null) ...[
+              _SectionHeader(title: 'Bài viết đã duyệt', count: _posts.length),
+              _PostsSection(posts: _posts, onOpen: _openPost),
+              const SizedBox(height: 14),
+              _SectionHeader(title: 'Sự kiện', count: _events.length),
+              _EventsSection(events: _events, canConfirm: canModerate, onRegister: _register, onConfirm: _confirm),
+              const SizedBox(height: 14),
+              _OverviewTab(community: selected),
+              if (canModerate) ...[
+                const SizedBox(height: 14),
+                _SectionHeader(title: 'Bài chờ duyệt', count: _pendingPosts.length),
+                _ModerationSection(posts: _pendingPosts, onApprove: _approve, onReject: _reject),
+              ],
+            ],
           ],
         ),
       ),
@@ -414,23 +406,20 @@ class _HeroCard extends StatelessWidget {
         gradient: const LinearGradient(colors: [Color(0xFF2D1676), Color(0xFF6D4ACF)], begin: Alignment.topLeft, end: Alignment.bottomRight),
         borderRadius: BorderRadius.circular(22),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text('Hội nhóm server-client', style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w900)),
-          const SizedBox(height: 6),
-          Text(
-            loggedIn ? 'Dữ liệu hội nhóm, bài viết, sự kiện và điểm đang được xử lý qua Spring Boot + SQL Server.' : 'Đăng nhập để tải dữ liệu hội nhóm từ server.',
-            style: const TextStyle(color: Color(0xFFEDE9FE), fontWeight: FontWeight.w700),
-          ),
-          const SizedBox(height: 12),
-          Wrap(spacing: 8, runSpacing: 8, children: const [
-            _WhitePill(icon: Icons.storage_rounded, label: 'SQL Server'),
-            _WhitePill(icon: Icons.api_rounded, label: 'REST API'),
-            _WhitePill(icon: Icons.admin_panel_settings_rounded, label: 'Kiểm duyệt'),
-          ]),
-        ],
-      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Text('Hội nhóm server-client', style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w900)),
+        const SizedBox(height: 6),
+        Text(
+          loggedIn ? 'Dữ liệu hội nhóm, bài viết, sự kiện và điểm đang được xử lý qua Spring Boot + SQL Server.' : 'Đăng nhập để tải dữ liệu hội nhóm từ server.',
+          style: const TextStyle(color: Color(0xFFEDE9FE), fontWeight: FontWeight.w700),
+        ),
+        const SizedBox(height: 12),
+        Wrap(spacing: 8, runSpacing: 8, children: const [
+          _WhitePill(icon: Icons.storage_rounded, label: 'SQL Server'),
+          _WhitePill(icon: Icons.api_rounded, label: 'REST API'),
+          _WhitePill(icon: Icons.admin_panel_settings_rounded, label: 'Kiểm duyệt'),
+        ]),
+      ]),
     );
   }
 }
@@ -547,52 +536,59 @@ class _CommunityHeader extends StatelessWidget {
   }
 }
 
-class _PostsTab extends StatelessWidget {
+class _SectionHeader extends StatelessWidget {
+  final String title;
+  final int count;
+  const _SectionHeader({required this.title, required this.count});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Row(children: [
+        Expanded(child: Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900))),
+        _MiniBadge(label: '$count', color: const Color(0xFF2D1676)),
+      ]),
+    );
+  }
+}
+
+class _PostsSection extends StatelessWidget {
   final List<PostDto> posts;
   final Future<void> Function(PostDto post) onOpen;
-  const _PostsTab({required this.posts, required this.onOpen});
+  const _PostsSection({required this.posts, required this.onOpen});
 
   @override
   Widget build(BuildContext context) {
     if (posts.isEmpty) return const _EmptyState(icon: Icons.article_outlined, title: 'Chưa có bài viết', message: 'Bài đã duyệt từ server sẽ hiển thị tại đây.');
-    return ListView.separated(padding: EdgeInsets.zero, itemCount: posts.length, separatorBuilder: (_, __) => const SizedBox(height: 10), itemBuilder: (_, i) => _PostCard(post: posts[i], onTap: () => onOpen(posts[i])));
+    return Column(children: posts.map((post) => Padding(padding: const EdgeInsets.only(bottom: 10), child: _PostCard(post: post, onTap: () => onOpen(post)))).toList());
   }
 }
 
-class _ModerationTab extends StatelessWidget {
+class _ModerationSection extends StatelessWidget {
   final List<PostDto> posts;
   final Future<void> Function(PostDto post) onApprove;
   final Future<void> Function(PostDto post) onReject;
-  const _ModerationTab({required this.posts, required this.onApprove, required this.onReject});
+  const _ModerationSection({required this.posts, required this.onApprove, required this.onReject});
 
   @override
   Widget build(BuildContext context) {
     if (posts.isEmpty) return const _EmptyState(icon: Icons.verified_rounded, title: 'Không có bài chờ duyệt', message: 'Bài member gửi sẽ xuất hiện ở đây.');
-    return ListView.separated(
-      padding: EdgeInsets.zero,
-      itemCount: posts.length,
-      separatorBuilder: (_, __) => const SizedBox(height: 10),
-      itemBuilder: (_, i) => _PostCard(post: posts[i], showActions: true, onApprove: () => onApprove(posts[i]), onReject: () => onReject(posts[i])),
-    );
+    return Column(children: posts.map((post) => Padding(padding: const EdgeInsets.only(bottom: 10), child: _PostCard(post: post, showActions: true, onApprove: () => onApprove(post), onReject: () => onReject(post)))).toList());
   }
 }
 
-class _EventsTab extends StatelessWidget {
+class _EventsSection extends StatelessWidget {
   final List<EventDto> events;
   final bool canConfirm;
   final Future<void> Function(EventDto event) onRegister;
   final Future<void> Function(EventDto event) onConfirm;
-  const _EventsTab({required this.events, required this.canConfirm, required this.onRegister, required this.onConfirm});
+  const _EventsSection({required this.events, required this.canConfirm, required this.onRegister, required this.onConfirm});
 
   @override
   Widget build(BuildContext context) {
     if (events.isEmpty) return const _EmptyState(icon: Icons.event_busy_rounded, title: 'Chưa có sự kiện', message: 'Sự kiện từ server sẽ hiển thị tại đây.');
-    return ListView.separated(
-      padding: EdgeInsets.zero,
-      itemCount: events.length,
-      separatorBuilder: (_, __) => const SizedBox(height: 10),
-      itemBuilder: (_, i) => _EventCard(event: events[i], canConfirm: canConfirm, onRegister: () => onRegister(events[i]), onConfirm: () => onConfirm(events[i])),
-    );
+    return Column(children: events.map((event) => Padding(padding: const EdgeInsets.only(bottom: 10), child: _EventCard(event: event, canConfirm: canConfirm, onRegister: () => onRegister(event), onConfirm: () => onConfirm(event)))).toList());
   }
 }
 
@@ -608,7 +604,7 @@ class _OverviewTab extends StatelessWidget {
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         const Text('Tổng quan hệ thống', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
         const SizedBox(height: 8),
-        const Text('Màn này đã chuyển sang server-client. Dữ liệu hội nhóm, bài viết, duyệt bài, sự kiện và bình luận được lấy từ Spring Boot API.', style: TextStyle(color: Color(0xFF6B7280), fontWeight: FontWeight.w600)),
+        const Text('Màn này đã chuyển sang server-client. Trang đã bỏ scroll lồng nhau để tránh treo khi kéo màn hình.', style: TextStyle(color: Color(0xFF6B7280), fontWeight: FontWeight.w600)),
         const SizedBox(height: 12),
         _MetricPill(icon: Icons.numbers_rounded, label: 'Community ID: ${community.id}'),
         const SizedBox(height: 8),
