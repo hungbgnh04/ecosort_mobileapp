@@ -89,6 +89,7 @@ BEGIN
         type NVARCHAR(50) NOT NULL,
         title NVARCHAR(255) NOT NULL,
         content NVARCHAR(MAX) NOT NULL,
+        tags NVARCHAR(500) NULL,
         status NVARCHAR(50) NOT NULL CONSTRAINT df_posts_status DEFAULT N'PENDING',
         approved_by BIGINT NULL,
         approved_at DATETIME2 NULL,
@@ -98,10 +99,25 @@ BEGIN
         CONSTRAINT fk_posts_community FOREIGN KEY (community_id) REFERENCES dbo.communities(id),
         CONSTRAINT fk_posts_author FOREIGN KEY (author_id) REFERENCES dbo.users(id),
         CONSTRAINT fk_posts_approved_by FOREIGN KEY (approved_by) REFERENCES dbo.users(id),
-        CONSTRAINT ck_posts_type CHECK (type IN (N'ANNOUNCEMENT', N'SHARE', N'QUESTION')),
+        CONSTRAINT ck_posts_type CHECK (type IN (N'ANNOUNCEMENT', N'SHARE', N'QUESTION', N'EXPERIENCE', N'HELP_REQUEST', N'CALL_TO_ACTION', N'EVENT_RECAP', N'FEEDBACK')),
         CONSTRAINT ck_posts_status CHECK (status IN (N'PENDING', N'APPROVED', N'REJECTED', N'HIDDEN', N'DELETED'))
     );
 END
+GO
+
+IF COL_LENGTH('dbo.posts', 'tags') IS NULL
+BEGIN
+    ALTER TABLE dbo.posts ADD tags NVARCHAR(500) NULL;
+END
+GO
+
+IF OBJECT_ID(N'ck_posts_type', N'C') IS NOT NULL
+BEGIN
+    ALTER TABLE dbo.posts DROP CONSTRAINT ck_posts_type;
+END
+GO
+
+ALTER TABLE dbo.posts ADD CONSTRAINT ck_posts_type CHECK (type IN (N'ANNOUNCEMENT', N'SHARE', N'QUESTION', N'EXPERIENCE', N'HELP_REQUEST', N'CALL_TO_ACTION', N'EVENT_RECAP', N'FEEDBACK'));
 GO
 
 IF OBJECT_ID(N'dbo.comments', N'U') IS NULL
@@ -267,14 +283,14 @@ BEGIN
 
     IF NOT EXISTS (SELECT 1 FROM dbo.posts WHERE community_id = @community_id AND title = N'Lịch hoạt động xanh tuần này')
     BEGIN
-        INSERT INTO dbo.posts (community_id, author_id, type, title, content, status, approved_by, approved_at)
-        VALUES (@community_id, @admin_id3, N'ANNOUNCEMENT', N'Lịch hoạt động xanh tuần này', N'Nhóm sẽ có hoạt động dọn rác công viên và đặt hộp thu pin. Thành viên đăng ký trong mục sự kiện.', N'APPROVED', @admin_id3, SYSUTCDATETIME());
+        INSERT INTO dbo.posts (community_id, author_id, type, title, content, tags, status, approved_by, approved_at)
+        VALUES (@community_id, @admin_id3, N'ANNOUNCEMENT', N'Lịch hoạt động xanh tuần này', N'Nhóm sẽ có hoạt động dọn rác công viên và đặt hộp thu pin. Thành viên đăng ký trong mục sự kiện.', N'event,hazardous,volunteer', N'APPROVED', @admin_id3, SYSUTCDATETIME());
     END
 
     IF NOT EXISTS (SELECT 1 FROM dbo.posts WHERE community_id = @community_id AND title = N'Đề xuất thêm điểm thu gom pin ở thư viện')
     BEGIN
-        INSERT INTO dbo.posts (community_id, author_id, type, title, content, status)
-        VALUES (@community_id, @admin_id3, N'SHARE', N'Đề xuất thêm điểm thu gom pin ở thư viện', N'Mình thấy thư viện có nhiều bạn dùng pin tiểu. Nhóm có thể đặt thêm hộp thu pin ở đây không?', N'PENDING');
+        INSERT INTO dbo.posts (community_id, author_id, type, title, content, tags, status)
+        VALUES (@community_id, @admin_id3, N'FEEDBACK', N'Đề xuất thêm điểm thu gom pin ở thư viện', N'Mình thấy thư viện có nhiều bạn dùng pin tiểu. Nhóm có thể đặt thêm hộp thu pin ở đây không?', N'hazardous,collection_point,feedback', N'PENDING');
     END
 
     IF NOT EXISTS (SELECT 1 FROM dbo.community_events WHERE community_id = @community_id AND title = N'Dọn rác công viên cuối tuần')
