@@ -50,6 +50,7 @@ class _MapScreenState extends State<MapScreen> {
   LocationPermission? _permission;
   List<_UiPoint> _points = const <_UiPoint>[];
   List<_UiPoint> _filtered = const <_UiPoint>[];
+  Future<void>? _loadFuture;
 
   @override
   void initState() {
@@ -69,7 +70,20 @@ class _MapScreenState extends State<MapScreen> {
     super.dispose();
   }
 
-  Future<void> _loadMapFlow() async {
+  Future<void> _loadMapFlow() {
+    final existing = _loadFuture;
+    if (existing != null) return existing;
+    final future = _loadMapFlowInternal();
+    _loadFuture = future;
+    future.whenComplete(() {
+      if (identical(_loadFuture, future)) {
+        _loadFuture = null;
+      }
+    });
+    return future;
+  }
+
+  Future<void> _loadMapFlowInternal() async {
     setState(() {
       _loading = true;
       _errorMessage = null;
@@ -85,7 +99,7 @@ class _MapScreenState extends State<MapScreen> {
       _loading = false;
     });
 
-    _applyWasteFilter(_selectedFilter, animateCamera: true);
+    _applyWasteFilter(_selectedFilter, animateCamera: true, force: true);
   }
 
   List<_UiPoint> _loadCollectionPoints() {
@@ -142,7 +156,7 @@ class _MapScreenState extends State<MapScreen> {
         return null;
       }
       return Geolocator.getCurrentPosition(
-          desiredAccuracy: LocationAccuracy.medium);
+          desiredAccuracy: LocationAccuracy.medium).timeout(const Duration(seconds: 5));
     }
 
     if (permission == LocationPermission.deniedForever) {
@@ -198,7 +212,7 @@ class _MapScreenState extends State<MapScreen> {
     }
 
     return Geolocator.getCurrentPosition(
-        desiredAccuracy: LocationAccuracy.medium);
+        desiredAccuracy: LocationAccuracy.medium).timeout(const Duration(seconds: 5));
   }
 
   List<_UiPoint> _applyDistance(List<_UiPoint> input, LatLng center) {
@@ -216,7 +230,8 @@ class _MapScreenState extends State<MapScreen> {
         .toList(growable: false);
   }
 
-  void _applyWasteFilter(String filter, {bool animateCamera = false}) {
+  void _applyWasteFilter(String filter, {bool animateCamera = false, bool force = false}) {
+    if (!force && _selectedFilter == filter && _filtered.isNotEmpty) return;
     final filtered = filter == 'all'
         ? _points
         : _points

@@ -33,6 +33,7 @@ class _HomeScreenState extends State<HomeScreen> {
   String? _photoUrl;
   List<PointsEvent> _history = const [];
   bool _loading = true;
+  Future<void>? _loadFuture;
 
   @override
   void initState() {
@@ -40,7 +41,20 @@ class _HomeScreenState extends State<HomeScreen> {
     _load();
   }
 
-  Future<void> _load() async {
+  Future<void> _load() {
+    final existing = _loadFuture;
+    if (existing != null) return existing;
+    final future = _loadInternal();
+    _loadFuture = future;
+    future.whenComplete(() {
+      if (identical(_loadFuture, future)) {
+        _loadFuture = null;
+      }
+    });
+    return future;
+  }
+
+  Future<void> _loadInternal() async {
     try {
       final profile = await UserProfileService.instance.getProfile();
       final pts = await PointsService.instance.getTotal();

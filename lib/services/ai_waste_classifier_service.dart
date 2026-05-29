@@ -6,6 +6,8 @@ class AiWasteClassifierService {
   final String apiKey; // KHÔNG NÊN hardcode trong app (demo thôi)
   AiWasteClassifierService(this.apiKey);
 
+  static const Duration _requestTimeout = Duration(seconds: 20);
+
   static const labels = [
     "hazardous",
     "inorganic_other",
@@ -71,7 +73,7 @@ Chỉ trả về JSON đúng schema: {"label":"<one_of_labels>","reason":"<ngắ
         "Content-Type": "application/json",
       },
       body: jsonEncode(body),
-    );
+    ).timeout(_requestTimeout);
 
     if (resp.statusCode < 200 || resp.statusCode >= 300) {
       throw Exception("OpenAI error ${resp.statusCode}: ${resp.body}");

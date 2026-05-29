@@ -25,8 +25,22 @@ class _RewardsScreenState extends State<RewardsScreen> {
   final Set<String> _redeemingIds = <String>{};
   bool _loading = true;
   String? _error;
+  Future<void>? _loadFuture;
 
-  Future<void> _load() async {
+  Future<void> _load() {
+    final existing = _loadFuture;
+    if (existing != null) return existing;
+    final future = _loadInternal();
+    _loadFuture = future;
+    future.whenComplete(() {
+      if (identical(_loadFuture, future)) {
+        _loadFuture = null;
+      }
+    });
+    return future;
+  }
+
+  Future<void> _loadInternal() async {
     setState(() {
       _loading = true;
       _error = null;
@@ -79,6 +93,7 @@ class _RewardsScreenState extends State<RewardsScreen> {
   }
 
   Future<void> _reloadRanking(String range) async {
+    if (_rankingRange == range) return;
     setState(() => _rankingRange = range);
     final ranking = await RewardsFirestoreService.instance.getRanking(range);
     if (!mounted) return;

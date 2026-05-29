@@ -19,7 +19,22 @@ class _ProfileScreenState extends State<ProfileScreen> {
   bool _googleActionLoading = false;
   UserProfile _profile = const UserProfile(displayName: 'Khách', handle: 'guest');
 
-  Future<void> _load() async {
+  Future<void>? _loadFuture;
+
+  Future<void> _load() {
+    final existing = _loadFuture;
+    if (existing != null) return existing;
+    final future = _loadInternal();
+    _loadFuture = future;
+    future.whenComplete(() {
+      if (identical(_loadFuture, future)) {
+        _loadFuture = null;
+      }
+    });
+    return future;
+  }
+
+  Future<void> _loadInternal() async {
     setState(() => _loading = true);
     final profile = await UserProfileService.instance.getProfile();
     final total = await PointsService.instance.getTotal();

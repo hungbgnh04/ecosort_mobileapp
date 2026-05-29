@@ -28,7 +28,7 @@ class DropoffService {
       }
       if (perm == LocationPermission.denied || perm == LocationPermission.deniedForever) return null;
 
-      return await Geolocator.getCurrentPosition(desiredAccuracy: LocationAccuracy.low);
+      return await Geolocator.getCurrentPosition(desiredAccuracy: LocationAccuracy.low).timeout(const Duration(seconds: 5));
     } catch (_) {
       return null;
     }

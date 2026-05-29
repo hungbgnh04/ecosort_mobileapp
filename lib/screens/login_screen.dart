@@ -40,6 +40,10 @@ class _LoginScreenState extends State<LoginScreen> {
       await PointsService.instance.syncFromFirestore();
 
       if (!mounted) return;
+      if (Navigator.of(context).canPop()) {
+        Navigator.of(context).pop(true);
+        return;
+      }
       Navigator.of(context).pushAndRemoveUntil(
         MaterialPageRoute(builder: (_) => const RootShell()),
         (_) => false,

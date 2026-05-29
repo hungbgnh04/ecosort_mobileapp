@@ -11,6 +11,7 @@ class WasteGuideApiService {
   static final WasteGuideApiService instance = WasteGuideApiService._();
 
   static const String baseUrl = CommunityApiService.baseUrl;
+  static const Duration _requestTimeout = Duration(seconds: 12);
 
   Future<Map<String, String>> _headers() async {
     final profile = await UserProfileService.instance.getProfile();
@@ -24,14 +25,14 @@ class WasteGuideApiService {
   }
 
   Future<List<WasteCategoryDto>> getCategories() async {
-    final res = await http.get(Uri.parse('$baseUrl/waste/categories'));
+    final res = await http.get(Uri.parse('$baseUrl/waste/categories')).timeout(_requestTimeout);
     _handle(res);
     final data = jsonDecode(res.body) as List<dynamic>;
     return data.map((e) => WasteCategoryDto.fromJson(e as Map<String, dynamic>)).toList();
   }
 
   Future<WasteGuideDto> getGuide(String categoryKey) async {
-    final res = await http.get(Uri.parse('$baseUrl/waste/guides/$categoryKey'));
+    final res = await http.get(Uri.parse('$baseUrl/waste/guides/$categoryKey')).timeout(_requestTimeout);
     _handle(res);
     return WasteGuideDto.fromJson(jsonDecode(res.body) as Map<String, dynamic>);
   }
@@ -40,26 +41,26 @@ class WasteGuideApiService {
     final res = await http.post(
       Uri.parse('$baseUrl/waste/guides/$guideId/complete'),
       headers: await _headers(),
-    );
+    ).timeout(_requestTimeout);
     _handle(res);
     return CompleteGuideResultDto.fromJson(jsonDecode(res.body) as Map<String, dynamic>);
   }
 
   Future<UserPointDto> getMyPoints() async {
-    final res = await http.get(Uri.parse('$baseUrl/points/me'), headers: await _headers());
+    final res = await http.get(Uri.parse('$baseUrl/points/me'), headers: await _headers()).timeout(_requestTimeout);
     _handle(res);
     return UserPointDto.fromJson(jsonDecode(res.body) as Map<String, dynamic>);
   }
 
   Future<List<PointTransactionDto>> getPointHistory() async {
-    final res = await http.get(Uri.parse('$baseUrl/points/history'), headers: await _headers());
+    final res = await http.get(Uri.parse('$baseUrl/points/history'), headers: await _headers()).timeout(_requestTimeout);
     _handle(res);
     final data = jsonDecode(res.body) as List<dynamic>;
     return data.map((e) => PointTransactionDto.fromJson(e as Map<String, dynamic>)).toList();
   }
 
   Future<List<UserPointDto>> getLeaderboard() async {
-    final res = await http.get(Uri.parse('$baseUrl/points/leaderboard'));
+    final res = await http.get(Uri.parse('$baseUrl/points/leaderboard')).timeout(_requestTimeout);
     _handle(res);
     final data = jsonDecode(res.body) as List<dynamic>;
     return data.map((e) => UserPointDto.fromJson(e as Map<String, dynamic>)).toList();

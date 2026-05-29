@@ -16,6 +16,7 @@ class CommunityApiService {
     'ECOSORT_API_BASE_URL',
     defaultValue: 'http://10.0.2.2:8080/api',
   );
+  static const Duration _requestTimeout = Duration(seconds: 12);
 
   Future<Map<String, String>> _headers() async {
     final profile = await UserProfileService.instance.getProfile();
@@ -43,7 +44,7 @@ class CommunityApiService {
         'firebaseUid': profile.email,
         'photoUrl': profile.photoUrl,
       }),
-    );
+    ).timeout(_requestTimeout);
     _handle(res);
     return UserDto.fromJson(jsonDecode(res.body) as Map<String, dynamic>);
   }
@@ -120,7 +121,7 @@ class CommunityApiService {
     final res = await http.delete(
       Uri.parse('$baseUrl/comments/$commentId'),
       headers: await _headers(),
-    );
+    ).timeout(_requestTimeout);
     _handle(res);
   }
 
@@ -147,7 +148,7 @@ class CommunityApiService {
   }
 
   Future<http.Response> _get(String path) async {
-    final res = await http.get(Uri.parse('$baseUrl$path'), headers: await _headers());
+    final res = await http.get(Uri.parse('$baseUrl$path'), headers: await _headers()).timeout(_requestTimeout);
     return _handle(res);
   }
 
@@ -156,7 +157,7 @@ class CommunityApiService {
       Uri.parse('$baseUrl$path'),
       headers: await _headers(),
       body: body == null ? null : jsonEncode(body),
-    );
+    ).timeout(_requestTimeout);
     return _handle(res);
   }
 

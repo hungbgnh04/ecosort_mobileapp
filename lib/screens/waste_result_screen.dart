@@ -68,6 +68,8 @@ class _WasteResultScreenState extends State<WasteResultScreen> {
   double _nearestDistMeters = 0;
   bool _loadingDropoff = true;
   Position? _userPosition;
+  Future<void>? _dropoffFuture;
+  bool _dropoffRefreshPending = false;
 
   @override
   void initState() {
@@ -78,7 +80,24 @@ class _WasteResultScreenState extends State<WasteResultScreen> {
     _loadNearestDropoff();
   }
 
-  Future<void> _loadNearestDropoff() async {
+  Future<void> _loadNearestDropoff() {
+    final existing = _dropoffFuture;
+    if (existing != null) return existing;
+    final future = _loadNearestDropoffInternal();
+    _dropoffFuture = future;
+    future.whenComplete(() {
+      if (identical(_dropoffFuture, future)) {
+        _dropoffFuture = null;
+      }
+      if (_dropoffRefreshPending && mounted) {
+        _dropoffRefreshPending = false;
+        _loadNearestDropoff();
+      }
+    });
+    return future;
+  }
+
+  Future<void> _loadNearestDropoffInternal() async {
     try {
       final wasteFilter = _mapWasteKeyToFilter(_finalKey);
 
@@ -135,6 +154,10 @@ class _WasteResultScreenState extends State<WasteResultScreen> {
 
   // Call this when _finalKey changes (user corrects label).
   void _refreshDropoff() {
+    if (_dropoffFuture != null) {
+      _dropoffRefreshPending = true;
+      return;
+    }
     setState(() => _loadingDropoff = true);
     _loadNearestDropoff();
   }
@@ -1129,49 +1152,6 @@ class _MiniMapDropoffCard extends StatefulWidget {
 }
 
 class _MiniMapDropoffCardState extends State<_MiniMapDropoffCard> {
-  GoogleMapController? _mapController;
-  static const LatLng _fallbackCenter = LatLng(21.0285, 105.8542);
-
-  LatLng get _center {
-    final p = widget.point;
-    if (p != null) return LatLng(p.latitude, p.longitude);
-    final u = widget.userPosition;
-    if (u != null) return LatLng(u.latitude, u.longitude);
-    return _fallbackCenter;
-  }
-
-  Set<Marker> get _markers {
-    final p = widget.point;
-    if (p == null) return const {};
-    return {
-      Marker(
-        markerId: const MarkerId('nearest'),
-        position: LatLng(p.latitude, p.longitude),
-        icon: BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueViolet),
-        infoWindow: InfoWindow(title: p.name, snippet: _distLabel()),
-      ),
-    };
-  }
-
-  @override
-  void didUpdateWidget(covariant _MiniMapDropoffCard old) {
-    super.didUpdateWidget(old);
-    if (old.point != widget.point && widget.point != null) {
-      _mapController?.animateCamera(
-        CameraUpdate.newLatLngZoom(
-          LatLng(widget.point!.latitude, widget.point!.longitude),
-          15.5,
-        ),
-      );
-    }
-  }
-
-  @override
-  void dispose() {
-    _mapController?.dispose();
-    super.dispose();
-  }
-
   Future<void> _openGoogleMaps() async {
     final p = widget.point;
     if (p == null) return;
@@ -1200,6 +1180,12 @@ class _MiniMapDropoffCardState extends State<_MiniMapDropoffCard> {
       case 'battery_electronic': return 'Pin / điện tử';
       default: return 'Rác tái chế';
     }
+  }
+
+  String _coordinateLabel() {
+    final p = widget.point;
+    if (p == null) return '';
+    return '${p.latitude.toStringAsFixed(4)}, ${p.longitude.toStringAsFixed(4)}';
   }
 
   @override
@@ -1307,22 +1293,61 @@ class _MiniMapDropoffCardState extends State<_MiniMapDropoffCard> {
                   height: 178,
                   child: Stack(
                     children: [
-                      GoogleMap(
-                        initialCameraPosition: CameraPosition(
-                          target: _center,
-                          zoom: 15.5,
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: const LinearGradient(
+                            colors: [Color(0xFFEAF2FF), Color(0xFFF2EFFA)],
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                          ),
+                          border: Border.all(color: widget.border),
                         ),
-                        markers: _markers,
-                        myLocationEnabled: widget.userPosition != null,
-                        myLocationButtonEnabled: false,
-                        compassEnabled: false,
-                        mapToolbarEnabled: false,
-                        zoomControlsEnabled: false,
-                        scrollGesturesEnabled: false,
-                        zoomGesturesEnabled: false,
-                        rotateGesturesEnabled: false,
-                        tiltGesturesEnabled: false,
-                        onMapCreated: (c) => _mapController = c,
+                        child: Stack(
+                          children: [
+                            Positioned.fill(
+                              child: CustomPaint(
+                                painter: _StaticMapPreviewPainter(
+                                  lineColor: widget.primary.withValues(alpha: 0.14),
+                                  roadColor: Colors.white.withValues(alpha: 0.72),
+                                ),
+                              ),
+                            ),
+                            Center(
+                              child: Container(
+                                width: 58,
+                                height: 58,
+                                decoration: BoxDecoration(
+                                  color: widget.primary,
+                                  shape: BoxShape.circle,
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: widget.primary.withValues(alpha: 0.28),
+                                      blurRadius: 18,
+                                      offset: const Offset(0, 8),
+                                    ),
+                                  ],
+                                ),
+                                child: const Icon(Icons.place_rounded, color: Colors.white, size: 34),
+                              ),
+                            ),
+                            Positioned(
+                              left: 10,
+                              right: 10,
+                              bottom: 10,
+                              child: Text(
+                                _coordinateLabel(),
+                                textAlign: TextAlign.center,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: Colors.black.withValues(alpha: 0.58),
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                       // Toàn bộ map tap → mở Google Maps
                       Positioned.fill(
@@ -1545,6 +1570,55 @@ class _MiniMapDropoffCardState extends State<_MiniMapDropoffCard> {
         ],
       ),
     );
+  }
+}
+
+class _StaticMapPreviewPainter extends CustomPainter {
+  final Color lineColor;
+  final Color roadColor;
+
+  const _StaticMapPreviewPainter({
+    required this.lineColor,
+    required this.roadColor,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final gridPaint = Paint()
+      ..color = lineColor
+      ..strokeWidth = 1;
+    for (var x = 0.0; x < size.width; x += 34) {
+      canvas.drawLine(Offset(x, 0), Offset(x + 48, size.height), gridPaint);
+    }
+    for (var y = 0.0; y < size.height; y += 30) {
+      canvas.drawLine(Offset(0, y), Offset(size.width, y + 18), gridPaint);
+    }
+
+    final roadPaint = Paint()
+      ..color = roadColor
+      ..strokeWidth = 14
+      ..strokeCap = StrokeCap.round
+      ..style = PaintingStyle.stroke;
+    final path = Path()
+      ..moveTo(-20, size.height * 0.72)
+      ..quadraticBezierTo(size.width * 0.34, size.height * 0.54, size.width * 0.52, size.height * 0.62)
+      ..quadraticBezierTo(size.width * 0.76, size.height * 0.76, size.width + 20, size.height * 0.48);
+    canvas.drawPath(path, roadPaint);
+
+    final crossRoadPaint = Paint()
+      ..color = roadColor.withValues(alpha: 0.74)
+      ..strokeWidth = 10
+      ..strokeCap = StrokeCap.round
+      ..style = PaintingStyle.stroke;
+    final crossPath = Path()
+      ..moveTo(size.width * 0.16, -10)
+      ..quadraticBezierTo(size.width * 0.42, size.height * 0.32, size.width * 0.36, size.height + 10);
+    canvas.drawPath(crossPath, crossRoadPaint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _StaticMapPreviewPainter oldDelegate) {
+    return oldDelegate.lineColor != lineColor || oldDelegate.roadColor != roadColor;
   }
 }
 
