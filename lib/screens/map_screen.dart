@@ -692,7 +692,7 @@ class _FilterChip extends StatelessWidget {
           style: TextStyle(
             fontWeight: FontWeight.w800,
             fontSize: 12.5,
-            color: selected ? Colors.black87 : const Color(0xFF374151),
+            color: selected ? Colors.white : const Color(0xFF374151),
           ),
         ),
       ),
@@ -888,25 +888,32 @@ class _ListItem extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 8),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Text(
-                  distanceLabel,
-                  style: TextStyle(
-                      fontWeight: FontWeight.w800,
-                      fontSize: 13,
-                      color: selected ? green : Colors.black87),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  point.hours,
-                  style: const TextStyle(
-                      fontSize: 10,
-                      color: Color(0xFF9CA3AF),
-                      fontWeight: FontWeight.w600),
-                ),
-              ],
+            SizedBox(
+              width: 82,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text(
+                    distanceLabel,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 13,
+                        color: selected ? green : Colors.black87),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    point.hours,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                        fontSize: 10,
+                        color: Color(0xFF9CA3AF),
+                        fontWeight: FontWeight.w600),
+                  ),
+                ],
+              ),
             ),
           ],
         ),
@@ -920,6 +927,42 @@ class _ListItem extends StatelessWidget {
     if (types.contains('organic')) return Icons.eco_rounded;
     if (types.contains('recyclable')) return Icons.recycling_rounded;
     return Icons.place_rounded;
+  }
+}
+
+class _InfoChipLine extends StatelessWidget {
+  final IconData icon;
+  final String text;
+  final bool emphasized;
+
+  const _InfoChipLine({
+    required this.icon,
+    required this.text,
+    this.emphasized = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 14, color: const Color(0xFF6B7280)),
+        const SizedBox(width: 4),
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 220),
+          child: Text(
+            text,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 12.5,
+              fontWeight: emphasized ? FontWeight.w700 : FontWeight.w600,
+              color: emphasized ? const Color(0xFF374151) : const Color(0xFF6B7280),
+            ),
+          ),
+        ),
+      ],
+    );
   }
 }
 
@@ -977,25 +1020,19 @@ class _DetailCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 6),
-          Row(
+          Wrap(
+            spacing: 12,
+            runSpacing: 4,
             children: [
-              const Icon(Icons.access_time_rounded,
-                  size: 14, color: Color(0xFF6B7280)),
-              const SizedBox(width: 4),
-              Text(point.hours,
-                  style: const TextStyle(
-                      fontSize: 12.5,
-                      color: Color(0xFF6B7280),
-                      fontWeight: FontWeight.w600)),
-              const SizedBox(width: 12),
-              const Icon(Icons.straighten_rounded,
-                  size: 14, color: Color(0xFF6B7280)),
-              const SizedBox(width: 4),
-              Text(distanceLabel,
-                  style: const TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w700,
-                      color: Color(0xFF374151))),
+              _InfoChipLine(
+                icon: Icons.access_time_rounded,
+                text: point.hours,
+              ),
+              _InfoChipLine(
+                icon: Icons.straighten_rounded,
+                text: distanceLabel,
+                emphasized: true,
+              ),
             ],
           ),
           const SizedBox(height: 4),
