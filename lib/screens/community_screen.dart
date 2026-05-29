@@ -4,6 +4,8 @@ import '../services/community_api_service.dart';
 import '../services/user_profile_service.dart';
 import 'login_screen.dart';
 
+enum _CommunityTab { posts, events, overview, moderation }
+
 class CommunityScreen extends StatefulWidget {
   const CommunityScreen({super.key});
 
@@ -12,6 +14,10 @@ class CommunityScreen extends StatefulWidget {
 }
 
 class _CommunityScreenState extends State<CommunityScreen> {
+  static const _primary = Color(0xFF2D1676);
+  static const _border = Color(0xFFE7E1F4);
+  static const _muted = Color(0xFF6B7280);
+
   final _api = CommunityApiService.instance;
 
   bool _loading = true;
@@ -23,6 +29,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
   List<PostDto> _pendingPosts = const [];
   List<EventDto> _events = const [];
   CommunityDto? _selected;
+  _CommunityTab _tab = _CommunityTab.posts;
 
   @override
   void initState() {
@@ -89,6 +96,9 @@ class _CommunityScreenState extends State<CommunityScreen> {
         _posts = posts;
         _events = events;
         _pendingPosts = pendingPosts;
+        if (_tab == _CommunityTab.moderation && selected?.canModerate != true) {
+          _tab = _CommunityTab.posts;
+        }
       });
     } catch (e) {
       if (!mounted) return;
@@ -106,6 +116,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
       _events = const [];
       _pendingPosts = const [];
       _error = null;
+      _tab = _CommunityTab.posts;
     });
     await _loadSelectedCommunityData(community);
   }
@@ -171,12 +182,10 @@ class _CommunityScreenState extends State<CommunityScreen> {
       backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setSheetState) => SingleChildScrollView(
-          padding: EdgeInsets.only(left: 18, right: 18, bottom: MediaQuery.of(ctx).viewInsets.bottom + 18),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
+        builder: (ctx, setSheetState) => SafeArea(
+          child: SingleChildScrollView(
+            padding: EdgeInsets.only(left: 18, right: 18, bottom: MediaQuery.of(ctx).viewInsets.bottom + 18),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
               Text(community.canModerate ? 'Đăng bài hội nhóm' : 'Gửi bài chờ duyệt', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
               const SizedBox(height: 12),
               DropdownButtonFormField<String>(
@@ -202,7 +211,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
                   label: Text(community.canModerate ? 'Đăng' : 'Gửi duyệt'),
                 ),
               ),
-            ],
+            ]),
           ),
         ),
       ),
@@ -216,6 +225,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
 
     await _runAction(() async {
       await _api.createPost(communityId: community.id, type: type, title: title, content: content);
+      _tab = community.canModerate ? _CommunityTab.posts : _CommunityTab.moderation;
     });
   }
 
@@ -240,60 +250,43 @@ class _CommunityScreenState extends State<CommunityScreen> {
         builder: (ctx, setSheetState) => SafeArea(
           child: SingleChildScrollView(
             padding: EdgeInsets.only(left: 18, right: 18, bottom: MediaQuery.of(ctx).viewInsets.bottom + 18),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(post.title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
-                const SizedBox(height: 6),
-                Text(post.content, style: const TextStyle(color: Color(0xFF4B5563), fontWeight: FontWeight.w600)),
-                const SizedBox(height: 14),
-                const Text('Bình luận', style: TextStyle(fontWeight: FontWeight.w900)),
-                const SizedBox(height: 8),
-                if (error != null)
-                  Text(error!, style: const TextStyle(color: Colors.red, fontWeight: FontWeight.w700))
-                else if (comments.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 14),
-                    child: Text('Chưa có bình luận.', style: TextStyle(color: Color(0xFF6B7280), fontWeight: FontWeight.w700)),
-                  )
-                else
-                  ...comments.map(
-                    (comment) => Padding(
-                      padding: const EdgeInsets.only(bottom: 12),
-                      child: ListTile(
-                        dense: true,
-                        contentPadding: EdgeInsets.zero,
-                        leading: const CircleAvatar(radius: 15, child: Icon(Icons.person_rounded, size: 16)),
-                        title: Text(comment.authorName, style: const TextStyle(fontWeight: FontWeight.w900)),
-                        subtitle: Text(comment.content),
-                      ),
-                    ),
-                  ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(child: TextField(controller: ctrl, decoration: const InputDecoration(hintText: 'Viết bình luận...', border: OutlineInputBorder()))),
-                    const SizedBox(width: 8),
-                    IconButton.filled(
-                      onPressed: () async {
-                        final text = ctrl.text.trim();
-                        if (text.isEmpty) return;
-                        try {
-                          final created = await _api.addComment(postId: post.id, content: text);
-                          ctrl.clear();
-                          setSheetState(() => comments = [created, ...comments]);
-                        } catch (e) {
-                          if (!ctx.mounted) return;
-                          ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(content: Text(e.toString())));
-                        }
-                      },
-                      icon: const Icon(Icons.send_rounded),
-                    ),
-                  ],
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+              Text(post.title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
+              const SizedBox(height: 6),
+              Text(post.content, style: const TextStyle(color: Color(0xFF4B5563), fontWeight: FontWeight.w600)),
+              const SizedBox(height: 14),
+              const Text('Bình luận', style: TextStyle(fontWeight: FontWeight.w900)),
+              const SizedBox(height: 8),
+              if (error != null)
+                Text(error!, style: const TextStyle(color: Colors.red, fontWeight: FontWeight.w700))
+              else if (comments.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 14),
+                  child: Text('Chưa có bình luận.', style: TextStyle(color: _muted, fontWeight: FontWeight.w700)),
+                )
+              else
+                ...comments.map((comment) => _CommentRow(comment: comment)),
+              const SizedBox(height: 10),
+              Row(children: [
+                Expanded(child: TextField(controller: ctrl, decoration: const InputDecoration(hintText: 'Viết bình luận...', border: OutlineInputBorder()))),
+                const SizedBox(width: 8),
+                IconButton.filled(
+                  onPressed: () async {
+                    final text = ctrl.text.trim();
+                    if (text.isEmpty) return;
+                    try {
+                      final created = await _api.addComment(postId: post.id, content: text);
+                      ctrl.clear();
+                      setSheetState(() => comments = [created, ...comments]);
+                    } catch (e) {
+                      if (!ctx.mounted) return;
+                      ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(content: Text(e.toString())));
+                    }
+                  },
+                  icon: const Icon(Icons.send_rounded),
                 ),
-              ],
-            ),
+              ]),
+            ]),
           ),
         ),
       ),
@@ -320,7 +313,11 @@ class _CommunityScreenState extends State<CommunityScreen> {
     final canModerate = selected?.canModerate == true;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Hội nhóm xanh', style: TextStyle(fontWeight: FontWeight.w900))),
+      backgroundColor: const Color(0xFFFAFAFC),
+      appBar: AppBar(
+        title: const Text('Hội nhóm xanh', style: TextStyle(fontWeight: FontWeight.w900)),
+        actions: [IconButton(onPressed: _loading ? null : _load, icon: const Icon(Icons.refresh_rounded))],
+      ),
       floatingActionButton: selected?.joined == true
           ? FloatingActionButton.extended(
               onPressed: _actionLoading ? null : _openCreatePost,
@@ -334,32 +331,26 @@ class _CommunityScreenState extends State<CommunityScreen> {
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.fromLTRB(18, 14, 18, 88),
           children: [
-            _HeroCard(loggedIn: _loggedIn),
-            const SizedBox(height: 12),
+            _TopSummaryCard(loggedIn: _loggedIn, loading: _loading),
+            const SizedBox(height: 14),
             if (!_loggedIn) _LoginRequiredCard(onLogin: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const LoginScreen())).then((_) => _load())),
             if (_error != null) ...[
               const SizedBox(height: 12),
               _ErrorCard(message: _error!, onRetry: _load),
             ],
-            const SizedBox(height: 14),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                const Text('Hội nhóm từ server', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900)),
-                if (_loading) const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
-              ],
-            ),
+            const SizedBox(height: 16),
+            _SectionTitle(title: 'Chọn hội nhóm', trailing: _loading ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : null),
             const SizedBox(height: 10),
             if (_loggedIn && _communities.isEmpty && !_loading)
               const _EmptyState(icon: Icons.groups_2_outlined, title: 'Chưa có hội nhóm', message: 'Hãy kiểm tra seed data trong SQL Server.')
             else if (_communities.isNotEmpty)
               SizedBox(
-                height: 154,
+                height: 116,
                 child: ListView.separated(
                   scrollDirection: Axis.horizontal,
                   itemCount: _communities.length,
-                  separatorBuilder: (_, __) => const SizedBox(width: 12),
-                  itemBuilder: (_, i) => _CommunityChoiceCard(
+                  separatorBuilder: (_, __) => const SizedBox(width: 10),
+                  itemBuilder: (_, i) => _CommunityMiniCard(
                     community: _communities[i],
                     selected: _communities[i].id == selected?.id,
                     onTap: () => _selectCommunity(_communities[i]),
@@ -367,24 +358,24 @@ class _CommunityScreenState extends State<CommunityScreen> {
                 ),
               ),
             const SizedBox(height: 14),
-            if (selected != null) _CommunityHeader(community: selected, actionLoading: _actionLoading, onJoinLeave: _joinOrLeave),
-            const SizedBox(height: 14),
             if (selected == null && _loggedIn)
-              const _EmptyState(icon: Icons.touch_app_rounded, title: 'Chọn hội nhóm', message: 'Chọn một hội nhóm để xem bài viết và sự kiện.')
-            else if (selected != null && !selected.joined)
-              const _EmptyState(icon: Icons.lock_open_rounded, title: 'Tham gia để tương tác', message: 'Sau khi tham gia, bạn có thể xem bài, gửi bài, bình luận và đăng ký sự kiện.')
+              const _EmptyState(icon: Icons.touch_app_rounded, title: 'Chọn hội nhóm', message: 'Chọn một hội nhóm để xem nội dung.')
             else if (selected != null) ...[
-              _SectionHeader(title: 'Bài viết đã duyệt', count: _posts.length),
-              _PostsSection(posts: _posts, onOpen: _openPost),
+              _CommunityHeader(community: selected, actionLoading: _actionLoading, onJoinLeave: _joinOrLeave),
               const SizedBox(height: 14),
-              _SectionHeader(title: 'Sự kiện', count: _events.length),
-              _EventsSection(events: _events, canConfirm: canModerate, onRegister: _register, onConfirm: _confirm),
-              const SizedBox(height: 14),
-              _OverviewTab(community: selected),
-              if (canModerate) ...[
+              if (!selected.joined)
+                const _EmptyState(icon: Icons.lock_open_rounded, title: 'Tham gia để tương tác', message: 'Sau khi tham gia, bạn có thể xem bài, gửi bài, bình luận và đăng ký sự kiện.')
+              else ...[
+                _FunctionTabs(
+                  selected: _tab,
+                  canModerate: canModerate,
+                  postCount: _posts.length,
+                  eventCount: _events.length,
+                  pendingCount: _pendingPosts.length,
+                  onChanged: (tab) => setState(() => _tab = tab),
+                ),
                 const SizedBox(height: 14),
-                _SectionHeader(title: 'Bài chờ duyệt', count: _pendingPosts.length),
-                _ModerationSection(posts: _pendingPosts, onApprove: _approve, onReject: _reject),
+                AnimatedSwitcher(duration: const Duration(milliseconds: 180), child: _buildTabContent(selected)),
               ],
             ],
           ],
@@ -392,33 +383,41 @@ class _CommunityScreenState extends State<CommunityScreen> {
       ),
     );
   }
+
+  Widget _buildTabContent(CommunityDto community) {
+    switch (_tab) {
+      case _CommunityTab.posts:
+        return _PostsPane(key: const ValueKey('posts'), posts: _posts, onOpen: _openPost);
+      case _CommunityTab.events:
+        return _EventsPane(key: const ValueKey('events'), events: _events, canConfirm: community.canModerate, onRegister: _register, onConfirm: _confirm);
+      case _CommunityTab.overview:
+        return _OverviewPane(key: const ValueKey('overview'), community: community, posts: _posts.length, events: _events.length, pending: _pendingPosts.length);
+      case _CommunityTab.moderation:
+        if (!community.canModerate) return const SizedBox.shrink();
+        return _ModerationPane(key: const ValueKey('moderation'), posts: _pendingPosts, onApprove: _approve, onReject: _reject);
+    }
+  }
 }
 
-class _HeroCard extends StatelessWidget {
+class _TopSummaryCard extends StatelessWidget {
   final bool loggedIn;
-  const _HeroCard({required this.loggedIn});
+  final bool loading;
+  const _TopSummaryCard({required this.loggedIn, required this.loading});
 
   @override
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(colors: [Color(0xFF2D1676), Color(0xFF6D4ACF)], begin: Alignment.topLeft, end: Alignment.bottomRight),
-        borderRadius: BorderRadius.circular(22),
-      ),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const Text('Hội nhóm server-client', style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w900)),
-        const SizedBox(height: 6),
-        Text(
-          loggedIn ? 'Dữ liệu hội nhóm, bài viết, sự kiện và điểm đang được xử lý qua Spring Boot + SQL Server.' : 'Đăng nhập để tải dữ liệu hội nhóm từ server.',
-          style: const TextStyle(color: Color(0xFFEDE9FE), fontWeight: FontWeight.w700),
-        ),
-        const SizedBox(height: 12),
-        Wrap(spacing: 8, runSpacing: 8, children: const [
-          _WhitePill(icon: Icons.storage_rounded, label: 'SQL Server'),
-          _WhitePill(icon: Icons.api_rounded, label: 'REST API'),
-          _WhitePill(icon: Icons.admin_panel_settings_rounded, label: 'Kiểm duyệt'),
-        ]),
+      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(24), border: Border.all(color: _CommunityScreenState._border)),
+      child: Row(children: [
+        Container(width: 48, height: 48, decoration: BoxDecoration(color: _CommunityScreenState._primary.withValues(alpha: 0.10), borderRadius: BorderRadius.circular(16)), child: const Icon(Icons.groups_2_rounded, color: _CommunityScreenState._primary)),
+        const SizedBox(width: 12),
+        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('Cộng đồng ECOMeSort', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900)),
+          const SizedBox(height: 4),
+          Text(loggedIn ? 'Bài viết, sự kiện và kiểm duyệt qua Spring Boot + SQL Server.' : 'Đăng nhập để tham gia các hội nhóm xanh.', style: const TextStyle(color: _CommunityScreenState._muted, fontWeight: FontWeight.w700)),
+        ])),
+        if (loading) const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
       ]),
     );
   }
@@ -464,38 +463,43 @@ class _ErrorCard extends StatelessWidget {
   }
 }
 
-class _CommunityChoiceCard extends StatelessWidget {
-  final CommunityDto community;
-  final bool selected;
-  final VoidCallback onTap;
-  const _CommunityChoiceCard({required this.community, required this.selected, required this.onTap});
+class _SectionTitle extends StatelessWidget {
+  final String title;
+  final Widget? trailing;
+  const _SectionTitle({required this.title, this.trailing});
 
   @override
   Widget build(BuildContext context) {
-    const color = Color(0xFF2D1676);
+    return Row(children: [Expanded(child: Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900))), if (trailing != null) trailing!]);
+  }
+}
+
+class _CommunityMiniCard extends StatelessWidget {
+  final CommunityDto community;
+  final bool selected;
+  final VoidCallback onTap;
+  const _CommunityMiniCard({required this.community, required this.selected, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final color = selected ? _CommunityScreenState._primary : const Color(0xFF9CA3AF);
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(20),
       child: Container(
-        width: 220,
+        width: 188,
         padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(color: selected ? color.withValues(alpha: 0.10) : Colors.white, borderRadius: BorderRadius.circular(20), border: Border.all(color: selected ? color : const Color(0xFFE7E1F4))),
+        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20), border: Border.all(color: selected ? _CommunityScreenState._primary : _CommunityScreenState._border, width: selected ? 1.4 : 1)),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
-            Container(width: 38, height: 38, decoration: BoxDecoration(color: color.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(13)), child: const Icon(Icons.groups_rounded, color: color)),
+            Icon(Icons.eco_rounded, color: color, size: 20),
             const Spacer(),
-            if (community.joined) _MiniBadge(label: community.role ?? 'MEMBER', color: color),
+            if (community.joined) _MiniBadge(label: community.role ?? 'MEMBER', color: _CommunityScreenState._primary),
           ]),
-          const SizedBox(height: 10),
-          Text(community.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w900)),
-          const SizedBox(height: 4),
-          Text(community.category ?? 'Chưa phân loại', style: const TextStyle(color: Color(0xFF6B7280), fontWeight: FontWeight.w700, fontSize: 12)),
           const Spacer(),
-          Row(children: [
-            const Icon(Icons.person_rounded, size: 15, color: color),
-            const SizedBox(width: 4),
-            Text('${community.memberCount} thành viên', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
-          ]),
+          Text(community.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w900)),
+          const SizedBox(height: 5),
+          Text('${community.memberCount} thành viên • ${community.category ?? 'Khác'}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: _CommunityScreenState._muted, fontWeight: FontWeight.w700, fontSize: 12)),
         ]),
       ),
     );
@@ -512,51 +516,100 @@ class _CommunityHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(22), border: Border.all(color: const Color(0xFFE7E1F4))),
+      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(24), border: Border.all(color: _CommunityScreenState._border)),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
-          Container(width: 48, height: 48, decoration: BoxDecoration(color: const Color(0xFF2D1676).withValues(alpha: 0.14), borderRadius: BorderRadius.circular(16)), child: const Icon(Icons.eco_rounded, color: Color(0xFF2D1676))),
+          Container(width: 52, height: 52, decoration: BoxDecoration(color: _CommunityScreenState._primary.withValues(alpha: 0.10), borderRadius: BorderRadius.circular(18)), child: const Icon(Icons.groups_rounded, color: _CommunityScreenState._primary)),
           const SizedBox(width: 12),
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(community.name, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
-            Text(community.visibility, style: const TextStyle(color: Color(0xFF6B7280), fontWeight: FontWeight.w700)),
+            const SizedBox(height: 3),
+            Text(community.description ?? 'Chưa có mô tả.', maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: _CommunityScreenState._muted, fontWeight: FontWeight.w600)),
           ])),
-          community.joined ? OutlinedButton(onPressed: actionLoading ? null : onJoinLeave, child: const Text('Rời')) : FilledButton(onPressed: actionLoading ? null : onJoinLeave, child: const Text('Tham gia')),
         ]),
-        const SizedBox(height: 10),
-        Text(community.description ?? 'Chưa có mô tả.', style: const TextStyle(color: Color(0xFF4B5563), fontWeight: FontWeight.w600)),
-        const SizedBox(height: 12),
-        Wrap(spacing: 8, runSpacing: 8, children: [
-          _MetricPill(icon: Icons.person_rounded, label: '${community.memberCount} thành viên'),
-          _MetricPill(icon: Icons.category_rounded, label: community.category ?? 'Khác'),
-          if (community.role != null) _MetricPill(icon: Icons.verified_user_rounded, label: community.role!),
+        const SizedBox(height: 14),
+        Row(children: [
+          Expanded(child: Wrap(spacing: 8, runSpacing: 8, children: [
+            _MetricPill(icon: Icons.person_rounded, label: '${community.memberCount} thành viên'),
+            _MetricPill(icon: Icons.public_rounded, label: community.visibility),
+            if (community.role != null) _MetricPill(icon: Icons.verified_user_rounded, label: community.role!),
+          ])),
+          const SizedBox(width: 10),
+          community.joined
+              ? OutlinedButton(onPressed: actionLoading ? null : onJoinLeave, child: const Text('Rời'))
+              : FilledButton(onPressed: actionLoading ? null : onJoinLeave, child: const Text('Tham gia')),
         ]),
       ]),
     );
   }
 }
 
-class _SectionHeader extends StatelessWidget {
-  final String title;
-  final int count;
-  const _SectionHeader({required this.title, required this.count});
+class _FunctionTabs extends StatelessWidget {
+  final _CommunityTab selected;
+  final bool canModerate;
+  final int postCount;
+  final int eventCount;
+  final int pendingCount;
+  final ValueChanged<_CommunityTab> onChanged;
+  const _FunctionTabs({required this.selected, required this.canModerate, required this.postCount, required this.eventCount, required this.pendingCount, required this.onChanged});
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Row(children: [
-        Expanded(child: Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900))),
-        _MiniBadge(label: '$count', color: const Color(0xFF2D1676)),
-      ]),
+    final tabs = <_TabItem>[
+      _TabItem(_CommunityTab.posts, Icons.article_outlined, 'Bài viết', postCount),
+      _TabItem(_CommunityTab.events, Icons.event_available_outlined, 'Sự kiện', eventCount),
+      _TabItem(_CommunityTab.overview, Icons.insights_outlined, 'Tổng quan', null),
+      if (canModerate) _TabItem(_CommunityTab.moderation, Icons.verified_outlined, 'Duyệt bài', pendingCount),
+    ];
+
+    return Container(
+      padding: const EdgeInsets.all(6),
+      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(22), border: Border.all(color: _CommunityScreenState._border)),
+      child: Wrap(
+        spacing: 6,
+        runSpacing: 6,
+        children: tabs.map((tab) {
+          final active = tab.value == selected;
+          return InkWell(
+            onTap: () => onChanged(tab.value),
+            borderRadius: BorderRadius.circular(16),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 150),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(color: active ? _CommunityScreenState._primary : const Color(0xFFF8F6FD), borderRadius: BorderRadius.circular(16)),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                Icon(tab.icon, size: 16, color: active ? Colors.white : _CommunityScreenState._primary),
+                const SizedBox(width: 6),
+                Text(tab.label, style: TextStyle(color: active ? Colors.white : const Color(0xFF374151), fontWeight: FontWeight.w900, fontSize: 12)),
+                if (tab.count != null) ...[
+                  const SizedBox(width: 6),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    decoration: BoxDecoration(color: active ? Colors.white.withValues(alpha: 0.18) : _CommunityScreenState._primary.withValues(alpha: 0.10), borderRadius: BorderRadius.circular(999)),
+                    child: Text('${tab.count}', style: TextStyle(color: active ? Colors.white : _CommunityScreenState._primary, fontWeight: FontWeight.w900, fontSize: 11)),
+                  ),
+                ],
+              ]),
+            ),
+          );
+        }).toList(),
+      ),
     );
   }
 }
 
-class _PostsSection extends StatelessWidget {
+class _TabItem {
+  final _CommunityTab value;
+  final IconData icon;
+  final String label;
+  final int? count;
+  const _TabItem(this.value, this.icon, this.label, this.count);
+}
+
+class _PostsPane extends StatelessWidget {
   final List<PostDto> posts;
   final Future<void> Function(PostDto post) onOpen;
-  const _PostsSection({required this.posts, required this.onOpen});
+  const _PostsPane({super.key, required this.posts, required this.onOpen});
 
   @override
   Widget build(BuildContext context) {
@@ -565,11 +618,11 @@ class _PostsSection extends StatelessWidget {
   }
 }
 
-class _ModerationSection extends StatelessWidget {
+class _ModerationPane extends StatelessWidget {
   final List<PostDto> posts;
   final Future<void> Function(PostDto post) onApprove;
   final Future<void> Function(PostDto post) onReject;
-  const _ModerationSection({required this.posts, required this.onApprove, required this.onReject});
+  const _ModerationPane({super.key, required this.posts, required this.onApprove, required this.onReject});
 
   @override
   Widget build(BuildContext context) {
@@ -578,12 +631,12 @@ class _ModerationSection extends StatelessWidget {
   }
 }
 
-class _EventsSection extends StatelessWidget {
+class _EventsPane extends StatelessWidget {
   final List<EventDto> events;
   final bool canConfirm;
   final Future<void> Function(EventDto event) onRegister;
   final Future<void> Function(EventDto event) onConfirm;
-  const _EventsSection({required this.events, required this.canConfirm, required this.onRegister, required this.onConfirm});
+  const _EventsPane({super.key, required this.events, required this.canConfirm, required this.onRegister, required this.onConfirm});
 
   @override
   Widget build(BuildContext context) {
@@ -592,23 +645,64 @@ class _EventsSection extends StatelessWidget {
   }
 }
 
-class _OverviewTab extends StatelessWidget {
+class _OverviewPane extends StatelessWidget {
   final CommunityDto community;
-  const _OverviewTab({required this.community});
+  final int posts;
+  final int events;
+  final int pending;
+  const _OverviewPane({super.key, required this.community, required this.posts, required this.events, required this.pending});
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(children: [
+      Row(children: [
+        Expanded(child: _StatCard(icon: Icons.article_outlined, label: 'Bài viết', value: '$posts')),
+        const SizedBox(width: 10),
+        Expanded(child: _StatCard(icon: Icons.event_outlined, label: 'Sự kiện', value: '$events')),
+      ]),
+      const SizedBox(height: 10),
+      Row(children: [
+        Expanded(child: _StatCard(icon: Icons.person_outline, label: 'Thành viên', value: '${community.memberCount}')),
+        const SizedBox(width: 10),
+        Expanded(child: _StatCard(icon: Icons.fact_check_outlined, label: 'Chờ duyệt', value: '$pending')),
+      ]),
+      const SizedBox(height: 12),
+      Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18), border: Border.all(color: _CommunityScreenState._border)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('Thông tin hội nhóm', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
+          const SizedBox(height: 8),
+          Text(community.description ?? 'Chưa có mô tả.', style: const TextStyle(color: _CommunityScreenState._muted, fontWeight: FontWeight.w600)),
+          const SizedBox(height: 12),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            _MetricPill(icon: Icons.numbers_rounded, label: 'ID: ${community.id}'),
+            _MetricPill(icon: Icons.category_rounded, label: community.category ?? 'Khác'),
+            _MetricPill(icon: Icons.security_rounded, label: community.role ?? 'Chưa tham gia'),
+          ]),
+        ]),
+      ),
+    ]);
+  }
+}
+
+class _StatCard extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final String value;
+  const _StatCard({required this.icon, required this.label, required this.value});
 
   @override
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18), border: Border.all(color: const Color(0xFFE7E1F4))),
+      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18), border: Border.all(color: _CommunityScreenState._border)),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const Text('Tổng quan hệ thống', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
+        Icon(icon, color: _CommunityScreenState._primary),
         const SizedBox(height: 8),
-        const Text('Màn này đã chuyển sang server-client. Trang đã bỏ scroll lồng nhau để tránh treo khi kéo màn hình.', style: TextStyle(color: Color(0xFF6B7280), fontWeight: FontWeight.w600)),
-        const SizedBox(height: 12),
-        _MetricPill(icon: Icons.numbers_rounded, label: 'Community ID: ${community.id}'),
-        const SizedBox(height: 8),
-        _MetricPill(icon: Icons.security_rounded, label: 'Role: ${community.role ?? 'Chưa tham gia'}'),
+        Text(value, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900)),
+        Text(label, style: const TextStyle(color: _CommunityScreenState._muted, fontWeight: FontWeight.w700, fontSize: 12)),
       ]),
     );
   }
@@ -629,18 +723,26 @@ class _PostCard extends StatelessWidget {
       borderRadius: BorderRadius.circular(18),
       child: Container(
         padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18), border: Border.all(color: const Color(0xFFE7E1F4))),
+        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18), border: Border.all(color: _CommunityScreenState._border)),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [_MiniBadge(label: _postTypeLabel(post.type), color: const Color(0xFF2D1676)), const SizedBox(width: 8), _MiniBadge(label: post.status, color: post.status == 'PENDING' ? const Color(0xFFEF6C00) : const Color(0xFF1F8A5B))]),
+          Row(children: [
+            _MiniBadge(label: _postTypeLabel(post.type), color: _CommunityScreenState._primary),
+            const SizedBox(width: 8),
+            _MiniBadge(label: post.status, color: post.status == 'PENDING' ? const Color(0xFFEF6C00) : const Color(0xFF1F8A5B)),
+          ]),
           const SizedBox(height: 8),
           Text(post.title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900)),
           const SizedBox(height: 5),
           Text(post.content, maxLines: 3, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xFF4B5563), fontWeight: FontWeight.w600)),
           const SizedBox(height: 10),
-          Row(children: [const Icon(Icons.person_rounded, size: 15, color: Color(0xFF6B7280)), const SizedBox(width: 4), Expanded(child: Text(post.authorName, style: const TextStyle(fontSize: 12, color: Color(0xFF6B7280), fontWeight: FontWeight.w800)))]),
+          Row(children: [const Icon(Icons.person_rounded, size: 15, color: _CommunityScreenState._muted), const SizedBox(width: 4), Expanded(child: Text(post.authorName, style: const TextStyle(fontSize: 12, color: _CommunityScreenState._muted, fontWeight: FontWeight.w800)))]),
           if (showActions) ...[
             const SizedBox(height: 12),
-            Row(children: [Expanded(child: OutlinedButton.icon(onPressed: onReject, icon: const Icon(Icons.close_rounded), label: const Text('Từ chối'))), const SizedBox(width: 10), Expanded(child: FilledButton.icon(onPressed: onApprove, icon: const Icon(Icons.check_rounded), label: const Text('Duyệt')))]),
+            Row(children: [
+              Expanded(child: OutlinedButton.icon(onPressed: onReject, icon: const Icon(Icons.close_rounded), label: const Text('Từ chối'))),
+              const SizedBox(width: 10),
+              Expanded(child: FilledButton.icon(onPressed: onApprove, icon: const Icon(Icons.check_rounded), label: const Text('Duyệt'))),
+            ]),
           ],
         ]),
       ),
@@ -659,9 +761,14 @@ class _EventCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(color: event.attended ? const Color(0xFFEAF7EF) : Colors.white, borderRadius: BorderRadius.circular(18), border: Border.all(color: const Color(0xFFE7E1F4))),
+      decoration: BoxDecoration(color: event.attended ? const Color(0xFFEAF7EF) : Colors.white, borderRadius: BorderRadius.circular(18), border: Border.all(color: _CommunityScreenState._border)),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [const Icon(Icons.event_available_rounded, color: Color(0xFF2D1676)), const SizedBox(width: 8), Expanded(child: Text(event.title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900))), _MiniBadge(label: '+${event.rewardPoints} điểm', color: const Color(0xFF1F8A5B))]),
+        Row(children: [
+          const Icon(Icons.event_available_rounded, color: _CommunityScreenState._primary),
+          const SizedBox(width: 8),
+          Expanded(child: Text(event.title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900))),
+          _MiniBadge(label: '+${event.rewardPoints} điểm', color: const Color(0xFF1F8A5B)),
+        ]),
         const SizedBox(height: 8),
         Text(event.description ?? 'Không có mô tả.', style: const TextStyle(color: Color(0xFF4B5563), fontWeight: FontWeight.w600)),
         const SizedBox(height: 10),
@@ -676,6 +783,25 @@ class _EventCard extends StatelessWidget {
   }
 }
 
+class _CommentRow extends StatelessWidget {
+  final CommentDto comment;
+  const _CommentRow({required this.comment});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: ListTile(
+        dense: true,
+        contentPadding: EdgeInsets.zero,
+        leading: const CircleAvatar(radius: 15, child: Icon(Icons.person_rounded, size: 16)),
+        title: Text(comment.authorName, style: const TextStyle(fontWeight: FontWeight.w900)),
+        subtitle: Text(comment.content),
+      ),
+    );
+  }
+}
+
 class _EmptyState extends StatelessWidget {
   final IconData icon;
   final String title;
@@ -684,18 +810,7 @@ class _EmptyState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(padding: const EdgeInsets.all(18), decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18), border: Border.all(color: const Color(0xFFE7E1F4))), child: Column(children: [Icon(icon, size: 38, color: const Color(0xFF2D1676)), const SizedBox(height: 8), Text(title, textAlign: TextAlign.center, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900)), const SizedBox(height: 4), Text(message, textAlign: TextAlign.center, style: const TextStyle(color: Color(0xFF6B7280), fontWeight: FontWeight.w600))]));
-  }
-}
-
-class _WhitePill extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  const _WhitePill({required this.icon, required this.label});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7), decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(999), border: Border.all(color: Colors.white24)), child: Row(mainAxisSize: MainAxisSize.min, children: [Icon(icon, color: Colors.white, size: 15), const SizedBox(width: 6), Text(label, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 12))]));
+    return Container(padding: const EdgeInsets.all(18), decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18), border: Border.all(color: _CommunityScreenState._border)), child: Column(children: [Icon(icon, size: 38, color: _CommunityScreenState._primary), const SizedBox(height: 8), Text(title, textAlign: TextAlign.center, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900)), const SizedBox(height: 4), Text(message, textAlign: TextAlign.center, style: const TextStyle(color: _CommunityScreenState._muted, fontWeight: FontWeight.w600))]));
   }
 }
 
@@ -706,7 +821,7 @@ class _MetricPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7), decoration: BoxDecoration(color: const Color(0xFFF8F6FD), borderRadius: BorderRadius.circular(999), border: Border.all(color: const Color(0xFFE7E1F4))), child: Row(mainAxisSize: MainAxisSize.min, children: [Icon(icon, size: 15, color: const Color(0xFF2D1676)), const SizedBox(width: 6), Text(label, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12))]));
+    return Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7), decoration: BoxDecoration(color: const Color(0xFFF8F6FD), borderRadius: BorderRadius.circular(999), border: Border.all(color: _CommunityScreenState._border)), child: Row(mainAxisSize: MainAxisSize.min, children: [Icon(icon, size: 15, color: _CommunityScreenState._primary), const SizedBox(width: 6), Text(label, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12))]));
   }
 }
 
