@@ -98,9 +98,44 @@ class CommunityApiService {
     await _post('/communities/$communityId/leave');
   }
 
-  Future<List<PostDto>> getPosts(int communityId) async {
-    final res = await _get('/communities/$communityId/posts');
+  Future<List<CommunityMemberDto>> getMembers(int communityId) async {
+    final res = await _get('/communities/$communityId/members');
     final data = jsonDecode(res.body) as List<dynamic>;
+    return data.map((e) => CommunityMemberDto.fromJson(e as Map<String, dynamic>)).toList();
+  }
+
+  Future<CommunityMemberDto> updateMemberRole({
+    required int communityId,
+    required int memberId,
+    required String role,
+  }) async {
+    final res = await _put('/communities/$communityId/members/$memberId/role', body: {'role': role});
+    return CommunityMemberDto.fromJson(jsonDecode(res.body) as Map<String, dynamic>);
+  }
+
+  Future<void> removeMember({required int communityId, required int memberId}) async {
+    await _delete('/communities/$communityId/members/$memberId');
+  }
+
+  Future<List<JoinRequestDto>> getJoinRequests(int communityId) async {
+    final res = await _get('/communities/$communityId/join-requests');
+    final data = jsonDecode(res.body) as List<dynamic>;
+    return data.map((e) => JoinRequestDto.fromJson(e as Map<String, dynamic>)).toList();
+  }
+
+  Future<void> approveJoinRequest({required int communityId, required int requestId}) async {
+    await _post('/communities/$communityId/join-requests/$requestId/approve');
+  }
+
+  Future<void> rejectJoinRequest({required int communityId, required int requestId, String? reason}) async {
+    await _post('/communities/$communityId/join-requests/$requestId/reject', body: {'reason': reason});
+  }
+
+  Future<List<PostDto>> getPosts(int communityId, {int? page, int? size}) async {
+    final query = _pageQuery(page: page, size: size);
+    final res = await _get('/communities/$communityId/posts$query');
+    final decoded = jsonDecode(res.body);
+    final data = decoded is List ? decoded : (decoded['items'] ?? decoded['content'] ?? []) as List<dynamic>;
     return data.map((e) => PostDto.fromJson(e as Map<String, dynamic>)).toList();
   }
 
@@ -159,9 +194,25 @@ class CommunityApiService {
     return PostDto.fromJson(jsonDecode(res.body) as Map<String, dynamic>);
   }
 
-  Future<List<CommentDto>> getComments(int postId) async {
-    final res = await _get('/posts/$postId/comments');
-    final data = jsonDecode(res.body) as List<dynamic>;
+  Future<PostReactionDto> reactPost({required int postId, required String reactionType}) async {
+    final res = await _post('/posts/$postId/reactions', body: {'type': reactionType});
+    return PostReactionDto.fromJson(jsonDecode(res.body) as Map<String, dynamic>);
+  }
+
+  Future<void> removePostReaction(int postId) async {
+    await _delete('/posts/$postId/reactions/me');
+  }
+
+  Future<ReportDto> reportPost({required int postId, required String reason, String? details}) async {
+    final res = await _post('/posts/$postId/reports', body: {'reason': reason, 'details': details});
+    return ReportDto.fromJson(jsonDecode(res.body) as Map<String, dynamic>);
+  }
+
+  Future<List<CommentDto>> getComments(int postId, {int? page, int? size}) async {
+    final query = _pageQuery(page: page, size: size);
+    final res = await _get('/posts/$postId/comments$query');
+    final decoded = jsonDecode(res.body);
+    final data = decoded is List ? decoded : (decoded['items'] ?? decoded['content'] ?? []) as List<dynamic>;
     return data.map((e) => CommentDto.fromJson(e as Map<String, dynamic>)).toList();
   }
 
@@ -174,9 +225,16 @@ class CommunityApiService {
     await _delete('/comments/$commentId');
   }
 
-  Future<List<EventDto>> getEvents(int communityId) async {
-    final res = await _get('/communities/$communityId/events');
-    final data = jsonDecode(res.body) as List<dynamic>;
+  Future<ReportDto> reportComment({required int commentId, required String reason, String? details}) async {
+    final res = await _post('/comments/$commentId/reports', body: {'reason': reason, 'details': details});
+    return ReportDto.fromJson(jsonDecode(res.body) as Map<String, dynamic>);
+  }
+
+  Future<List<EventDto>> getEvents(int communityId, {int? page, int? size}) async {
+    final query = _pageQuery(page: page, size: size);
+    final res = await _get('/communities/$communityId/events$query');
+    final decoded = jsonDecode(res.body);
+    final data = decoded is List ? decoded : (decoded['items'] ?? decoded['content'] ?? []) as List<dynamic>;
     return data.map((e) => EventDto.fromJson(e as Map<String, dynamic>)).toList();
   }
 
@@ -236,6 +294,30 @@ class CommunityApiService {
     return EventDto.fromJson(jsonDecode(res.body) as Map<String, dynamic>);
   }
 
+  Future<List<CommunityRankingDto>> getCommunityRanking(int communityId, {String range = 'all'}) async {
+    final res = await _get('/communities/$communityId/ranking?range=$range');
+    final data = jsonDecode(res.body) as List<dynamic>;
+    return data.map((e) => CommunityRankingDto.fromJson(e as Map<String, dynamic>)).toList();
+  }
+
+  Future<List<ReportDto>> getReports(int communityId) async {
+    final res = await _get('/communities/$communityId/reports');
+    final data = jsonDecode(res.body) as List<dynamic>;
+    return data.map((e) => ReportDto.fromJson(e as Map<String, dynamic>)).toList();
+  }
+
+  Future<void> resolveReport({required int reportId, required String action, String? note}) async {
+    await _post('/reports/$reportId/resolve', body: {'action': action, 'note': note});
+  }
+
+  String _pageQuery({int? page, int? size}) {
+    if (page == null && size == null) return '';
+    final params = <String>[];
+    if (page != null) params.add('page=$page');
+    if (size != null) params.add('size=$size');
+    return '?${params.join('&')}';
+  }
+
   Future<http.Response> _get(String path) async {
     final res = await http.get(Uri.parse('$baseUrl$path'), headers: await _headers()).timeout(_requestTimeout);
     return _handle(res);
@@ -286,6 +368,12 @@ class CommunityApiException implements Exception {
   String toString() => message;
 }
 
+int _toInt(dynamic value) {
+  if (value is int) return value;
+  if (value is num) return value.toInt();
+  return int.tryParse('$value') ?? 0;
+}
+
 class UserDto {
   final int id;
   final String displayName;
@@ -297,11 +385,11 @@ class UserDto {
 
   factory UserDto.fromJson(Map<String, dynamic> json) {
     return UserDto(
-      id: (json['id'] as num).toInt(),
+      id: _toInt(json['id']),
       displayName: (json['displayName'] ?? '').toString(),
       email: (json['email'] ?? '').toString(),
       photoUrl: json['photoUrl']?.toString(),
-      totalPoints: ((json['totalPoints'] ?? 0) as num).toInt(),
+      totalPoints: _toInt(json['totalPoints']),
     );
   }
 }
@@ -324,16 +412,62 @@ class CommunityDto {
 
   factory CommunityDto.fromJson(Map<String, dynamic> json) {
     return CommunityDto(
-      id: (json['id'] as num).toInt(),
+      id: _toInt(json['id']),
       name: (json['name'] ?? '').toString(),
       description: json['description']?.toString(),
       category: json['category']?.toString(),
       visibility: (json['visibility'] ?? 'PUBLIC').toString(),
       joined: json['joined'] == true,
       role: json['role']?.toString(),
-      memberCount: ((json['memberCount'] ?? 0) as num).toInt(),
+      memberCount: _toInt(json['memberCount']),
     );
   }
+}
+
+class CommunityMemberDto {
+  final int id;
+  final int userId;
+  final String displayName;
+  final String email;
+  final String? photoUrl;
+  final String role;
+  final int contributionPoints;
+  final String joinedAt;
+
+  const CommunityMemberDto({required this.id, required this.userId, required this.displayName, required this.email, this.photoUrl, required this.role, required this.contributionPoints, required this.joinedAt});
+
+  factory CommunityMemberDto.fromJson(Map<String, dynamic> json) => CommunityMemberDto(
+        id: _toInt(json['id'] ?? json['memberId']),
+        userId: _toInt(json['userId']),
+        displayName: (json['displayName'] ?? json['userName'] ?? 'Người dùng').toString(),
+        email: (json['email'] ?? '').toString(),
+        photoUrl: json['photoUrl']?.toString(),
+        role: (json['role'] ?? 'MEMBER').toString(),
+        contributionPoints: _toInt(json['contributionPoints'] ?? json['points']),
+        joinedAt: (json['joinedAt'] ?? '').toString(),
+      );
+}
+
+class JoinRequestDto {
+  final int id;
+  final int userId;
+  final String displayName;
+  final String email;
+  final String? message;
+  final String status;
+  final String createdAt;
+
+  const JoinRequestDto({required this.id, required this.userId, required this.displayName, required this.email, this.message, required this.status, required this.createdAt});
+
+  factory JoinRequestDto.fromJson(Map<String, dynamic> json) => JoinRequestDto(
+        id: _toInt(json['id']),
+        userId: _toInt(json['userId']),
+        displayName: (json['displayName'] ?? json['userName'] ?? 'Người dùng').toString(),
+        email: (json['email'] ?? '').toString(),
+        message: json['message']?.toString(),
+        status: (json['status'] ?? 'PENDING').toString(),
+        createdAt: (json['createdAt'] ?? '').toString(),
+      );
 }
 
 class PostDto {
@@ -346,14 +480,17 @@ class PostDto {
   final String status;
   final String createdAt;
   final List<String> tags;
+  final int reactionCount;
+  final int commentCount;
+  final String? myReaction;
 
-  const PostDto({required this.id, required this.communityId, required this.authorName, required this.type, required this.title, required this.content, required this.status, required this.createdAt, this.tags = const []});
+  const PostDto({required this.id, required this.communityId, required this.authorName, required this.type, required this.title, required this.content, required this.status, required this.createdAt, this.tags = const [], this.reactionCount = 0, this.commentCount = 0, this.myReaction});
 
   factory PostDto.fromJson(Map<String, dynamic> json) {
     final rawTags = json['tags'];
     return PostDto(
-      id: (json['id'] as num).toInt(),
-      communityId: (json['communityId'] as num).toInt(),
+      id: _toInt(json['id']),
+      communityId: _toInt(json['communityId']),
       authorName: (json['authorName'] ?? '').toString(),
       type: (json['type'] ?? '').toString(),
       title: (json['title'] ?? '').toString(),
@@ -361,8 +498,25 @@ class PostDto {
       status: (json['status'] ?? '').toString(),
       createdAt: (json['createdAt'] ?? '').toString(),
       tags: rawTags is List ? rawTags.map((e) => e.toString()).where((e) => e.isNotEmpty).toList() : const [],
+      reactionCount: _toInt(json['reactionCount']),
+      commentCount: _toInt(json['commentCount']),
+      myReaction: json['myReaction']?.toString(),
     );
   }
+}
+
+class PostReactionDto {
+  final int postId;
+  final String type;
+  final int reactionCount;
+
+  const PostReactionDto({required this.postId, required this.type, required this.reactionCount});
+
+  factory PostReactionDto.fromJson(Map<String, dynamic> json) => PostReactionDto(
+        postId: _toInt(json['postId']),
+        type: (json['type'] ?? '').toString(),
+        reactionCount: _toInt(json['reactionCount']),
+      );
 }
 
 class CommentDto {
@@ -376,8 +530,8 @@ class CommentDto {
 
   factory CommentDto.fromJson(Map<String, dynamic> json) {
     return CommentDto(
-      id: (json['id'] as num).toInt(),
-      postId: (json['postId'] as num).toInt(),
+      id: _toInt(json['id']),
+      postId: _toInt(json['postId']),
       authorName: (json['authorName'] ?? '').toString(),
       content: (json['content'] ?? '').toString(),
       createdAt: (json['createdAt'] ?? '').toString(),
@@ -405,17 +559,59 @@ class EventDto {
 
   factory EventDto.fromJson(Map<String, dynamic> json) {
     return EventDto(
-      id: (json['id'] as num).toInt(),
-      communityId: (json['communityId'] as num).toInt(),
+      id: _toInt(json['id']),
+      communityId: _toInt(json['communityId']),
       title: (json['title'] ?? '').toString(),
       description: json['description']?.toString(),
       location: json['location']?.toString(),
       startTime: (json['startTime'] ?? '').toString(),
-      maxParticipants: json['maxParticipants'] == null ? null : (json['maxParticipants'] as num).toInt(),
-      rewardPoints: ((json['rewardPoints'] ?? 0) as num).toInt(),
+      maxParticipants: json['maxParticipants'] == null ? null : _toInt(json['maxParticipants']),
+      rewardPoints: _toInt(json['rewardPoints']),
       status: (json['status'] ?? '').toString(),
       participantStatus: json['participantStatus']?.toString(),
-      participantId: json['participantId'] == null ? null : (json['participantId'] as num).toInt(),
+      participantId: json['participantId'] == null ? null : _toInt(json['participantId']),
     );
   }
+}
+
+class CommunityRankingDto {
+  final int userId;
+  final String displayName;
+  final String? photoUrl;
+  final int points;
+  final int rank;
+
+  const CommunityRankingDto({required this.userId, required this.displayName, this.photoUrl, required this.points, required this.rank});
+
+  factory CommunityRankingDto.fromJson(Map<String, dynamic> json) => CommunityRankingDto(
+        userId: _toInt(json['userId']),
+        displayName: (json['displayName'] ?? 'Người dùng').toString(),
+        photoUrl: json['photoUrl']?.toString(),
+        points: _toInt(json['points'] ?? json['totalPoints']),
+        rank: _toInt(json['rank']),
+      );
+}
+
+class ReportDto {
+  final int id;
+  final String targetType;
+  final int targetId;
+  final String reason;
+  final String? details;
+  final String status;
+  final String reporterName;
+  final String createdAt;
+
+  const ReportDto({required this.id, required this.targetType, required this.targetId, required this.reason, this.details, required this.status, required this.reporterName, required this.createdAt});
+
+  factory ReportDto.fromJson(Map<String, dynamic> json) => ReportDto(
+        id: _toInt(json['id']),
+        targetType: (json['targetType'] ?? '').toString(),
+        targetId: _toInt(json['targetId']),
+        reason: (json['reason'] ?? '').toString(),
+        details: json['details']?.toString(),
+        status: (json['status'] ?? 'PENDING').toString(),
+        reporterName: (json['reporterName'] ?? 'Người dùng').toString(),
+        createdAt: (json['createdAt'] ?? '').toString(),
+      );
 }
