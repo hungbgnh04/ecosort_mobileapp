@@ -54,6 +54,41 @@ class CommunityApiService {
     return data.map((e) => CommunityDto.fromJson(e as Map<String, dynamic>)).toList();
   }
 
+  Future<CommunityDto> createCommunity({
+    required String name,
+    String? description,
+    String? category,
+    String visibility = 'PUBLIC',
+  }) async {
+    final res = await _post('/communities', body: {
+      'name': name.trim(),
+      if (description != null && description.trim().isNotEmpty) 'description': description.trim(),
+      if (category != null && category.trim().isNotEmpty) 'category': category.trim(),
+      'visibility': visibility,
+    });
+    return CommunityDto.fromJson(jsonDecode(res.body) as Map<String, dynamic>);
+  }
+
+  Future<CommunityDto> updateCommunity({
+    required int communityId,
+    required String name,
+    String? description,
+    String? category,
+    String visibility = 'PUBLIC',
+  }) async {
+    final res = await _put('/communities/$communityId', body: {
+      'name': name.trim(),
+      'description': description?.trim(),
+      'category': category?.trim(),
+      'visibility': visibility,
+    });
+    return CommunityDto.fromJson(jsonDecode(res.body) as Map<String, dynamic>);
+  }
+
+  Future<void> deleteCommunity(int communityId) async {
+    await _delete('/communities/$communityId');
+  }
+
   Future<CommunityDto> joinCommunity(int communityId) async {
     final res = await _post('/communities/$communityId/join');
     return CommunityDto.fromJson(jsonDecode(res.body) as Map<String, dynamic>);
@@ -94,6 +129,26 @@ class CommunityApiService {
     return PostDto.fromJson(jsonDecode(res.body) as Map<String, dynamic>);
   }
 
+  Future<PostDto> updatePost({
+    required int postId,
+    String? type,
+    String? title,
+    required String content,
+    List<String> tags = const [],
+  }) async {
+    final res = await _put('/posts/$postId', body: {
+      if (type != null && type.isNotEmpty) 'type': type,
+      if (title != null && title.trim().isNotEmpty) 'title': title.trim(),
+      'content': content,
+      'tags': tags,
+    });
+    return PostDto.fromJson(jsonDecode(res.body) as Map<String, dynamic>);
+  }
+
+  Future<void> deletePost(int postId) async {
+    await _delete('/posts/$postId');
+  }
+
   Future<PostDto> approvePost(int postId) async {
     final res = await _post('/posts/$postId/approve');
     return PostDto.fromJson(jsonDecode(res.body) as Map<String, dynamic>);
@@ -116,14 +171,59 @@ class CommunityApiService {
   }
 
   Future<void> deleteComment(int commentId) async {
-    final res = await http.delete(Uri.parse('$baseUrl/comments/$commentId'), headers: await _headers()).timeout(_requestTimeout);
-    _handle(res);
+    await _delete('/comments/$commentId');
   }
 
   Future<List<EventDto>> getEvents(int communityId) async {
     final res = await _get('/communities/$communityId/events');
     final data = jsonDecode(res.body) as List<dynamic>;
     return data.map((e) => EventDto.fromJson(e as Map<String, dynamic>)).toList();
+  }
+
+  Future<EventDto> createEvent({
+    required int communityId,
+    required String title,
+    String? description,
+    String? location,
+    required String startTime,
+    int? maxParticipants,
+    int rewardPoints = 0,
+  }) async {
+    final res = await _post('/communities/$communityId/events', body: {
+      'title': title.trim(),
+      if (description != null && description.trim().isNotEmpty) 'description': description.trim(),
+      if (location != null && location.trim().isNotEmpty) 'location': location.trim(),
+      'startTime': startTime.trim(),
+      if (maxParticipants != null && maxParticipants > 0) 'maxParticipants': maxParticipants,
+      'rewardPoints': rewardPoints,
+    });
+    return EventDto.fromJson(jsonDecode(res.body) as Map<String, dynamic>);
+  }
+
+  Future<EventDto> updateEvent({
+    required int eventId,
+    required String title,
+    String? description,
+    String? location,
+    required String startTime,
+    int? maxParticipants,
+    int rewardPoints = 0,
+    String? status,
+  }) async {
+    final res = await _put('/events/$eventId', body: {
+      'title': title.trim(),
+      'description': description?.trim(),
+      'location': location?.trim(),
+      'startTime': startTime.trim(),
+      'maxParticipants': maxParticipants,
+      'rewardPoints': rewardPoints,
+      if (status != null && status.isNotEmpty) 'status': status,
+    });
+    return EventDto.fromJson(jsonDecode(res.body) as Map<String, dynamic>);
+  }
+
+  Future<void> deleteEvent(int eventId) async {
+    await _delete('/events/$eventId');
   }
 
   Future<EventDto> registerEvent(int eventId) async {
@@ -147,6 +247,20 @@ class CommunityApiService {
       headers: await _headers(),
       body: body == null ? null : jsonEncode(body),
     ).timeout(_requestTimeout);
+    return _handle(res);
+  }
+
+  Future<http.Response> _put(String path, {Map<String, dynamic>? body}) async {
+    final res = await http.put(
+      Uri.parse('$baseUrl$path'),
+      headers: await _headers(),
+      body: body == null ? null : jsonEncode(body),
+    ).timeout(_requestTimeout);
+    return _handle(res);
+  }
+
+  Future<http.Response> _delete(String path) async {
+    final res = await http.delete(Uri.parse('$baseUrl$path'), headers: await _headers()).timeout(_requestTimeout);
     return _handle(res);
   }
 
@@ -205,6 +319,8 @@ class CommunityDto {
   const CommunityDto({required this.id, required this.name, this.description, this.category, required this.visibility, required this.joined, this.role, required this.memberCount});
 
   bool get canModerate => role == 'OWNER' || role == 'ADMIN' || role == 'MODERATOR';
+  bool get canManage => role == 'OWNER' || role == 'ADMIN';
+  bool get isOwner => role == 'OWNER';
 
   factory CommunityDto.fromJson(Map<String, dynamic> json) {
     return CommunityDto(
