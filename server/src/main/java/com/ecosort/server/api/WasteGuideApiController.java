@@ -57,6 +57,11 @@ public class WasteGuideApiController {
         User user = sessionUser.requireUser(request);
         WasteGuide guide = guides.findById(guideId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Waste guide not found."));
+
+        if (pointTransactions.existsByUserAndSourceTypeAndSourceId(user, "GUIDE_COMPLETED", guide.getId())) {
+            return new CompleteGuideResult(guide.getId(), 0, user.getTotalPoints(), true);
+        }
+
         int earned = steps.findByGuideOrderByOrderAsc(guide).stream().mapToInt(WasteGuideStep::getPoints).sum();
         if (earned <= 0) earned = 1;
 
@@ -72,7 +77,7 @@ public class WasteGuideApiController {
         tx.setDescription("Hoàn thành hướng dẫn: " + guide.getTitle());
         pointTransactions.save(tx);
 
-        return new CompleteGuideResult(guide.getId(), earned, user.getTotalPoints());
+        return new CompleteGuideResult(guide.getId(), earned, user.getTotalPoints(), false);
     }
 
     @GetMapping("/points/history")
@@ -121,7 +126,7 @@ public class WasteGuideApiController {
         }
     }
 
-    public record CompleteGuideResult(Long guideId, Integer earnedPoints, Integer totalPoints) {}
+    public record CompleteGuideResult(Long guideId, Integer earnedPoints, Integer totalPoints, Boolean alreadyCompleted) {}
 
     public record PointTransactionDto(Long id, String sourceType, Long sourceId, Integer points, String description, String createdAt) {
         static PointTransactionDto from(PointTransaction tx) {
