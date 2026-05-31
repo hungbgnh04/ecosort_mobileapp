@@ -59,25 +59,33 @@ class MissionTemplate {
   });
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'title': _missionContributionTitle(type, title),
-        'description': _missionContributionDescription(type, description),
-        'type': type,
-        'period': period,
-        'target': target,
-        'rewardPoints': rewardPoints,
-        'icon': icon,
-        'impactLabel': impactLabel.isEmpty ? _missionContributionImpact(type) : impactLabel,
-        'isActive': isActive,
-        'sortOrder': sortOrder,
-        'badgeRewardId': badgeRewardId,
-      };
+    'id': id,
+    'title': _missionContributionTitle(type, title),
+    'description': _missionContributionDescription(type, description),
+    'type': type,
+    'period': period,
+    'target': target,
+    'rewardPoints': rewardPoints,
+    'icon': icon,
+    'impactLabel': impactLabel.isEmpty
+        ? _missionContributionImpact(type)
+        : impactLabel,
+    'isActive': isActive,
+    'sortOrder': sortOrder,
+    'badgeRewardId': badgeRewardId,
+  };
 
   static MissionTemplate fromJson(Map<String, dynamic> j) {
     return MissionTemplate(
       id: (j['id'] ?? '').toString(),
-      title: _missionContributionTitle((j['type'] ?? '').toString(), (j['title'] ?? '').toString()),
-      description: _missionContributionDescription((j['type'] ?? '').toString(), (j['description'] ?? '').toString()),
+      title: _missionContributionTitle(
+        (j['type'] ?? '').toString(),
+        (j['title'] ?? '').toString(),
+      ),
+      description: _missionContributionDescription(
+        (j['type'] ?? '').toString(),
+        (j['description'] ?? '').toString(),
+      ),
       type: (j['type'] ?? '').toString(),
       period: (j['period'] ?? '').toString(),
       target: _toInt(j['target']),
@@ -128,15 +136,22 @@ class UserMission {
     this.badgeRewardId,
   });
 
-  bool get isCompleted => status == 'completed' || status == 'claimed' || current >= target;
+  bool get isCompleted =>
+      status == 'completed' || status == 'claimed' || current >= target;
 
   static UserMission fromDoc(DocumentSnapshot<Map<String, dynamic>> doc) {
     final j = doc.data() ?? <String, dynamic>{};
     return UserMission(
       id: doc.id,
       templateId: (j['templateId'] ?? '').toString(),
-      title: _missionContributionTitle((j['type'] ?? '').toString(), (j['title'] ?? '').toString()),
-      description: _missionContributionDescription((j['type'] ?? '').toString(), (j['description'] ?? '').toString()),
+      title: _missionContributionTitle(
+        (j['type'] ?? '').toString(),
+        (j['title'] ?? '').toString(),
+      ),
+      description: _missionContributionDescription(
+        (j['type'] ?? '').toString(),
+        (j['description'] ?? '').toString(),
+      ),
       type: (j['type'] ?? '').toString(),
       period: (j['period'] ?? '').toString(),
       periodKey: (j['periodKey'] ?? '').toString(),
@@ -284,15 +299,23 @@ class RewardsFirestoreService {
         .orderBy('sortOrder')
         .get();
     if (snap.docs.isEmpty) {
-      return _fallbackTemplates.where((t) => t.isActive).toList(growable: false);
+      return _fallbackTemplates
+          .where((t) => t.isActive)
+          .toList(growable: false);
     }
-    return snap.docs.map((d) => MissionTemplate.fromJson(d.data())).toList(growable: false);
+    return snap.docs
+        .map((d) => MissionTemplate.fromJson(d.data()))
+        .toList(growable: false);
   }
 
   Future<void> _seedDefaultMissionTemplates() async {
     final batch = _db.batch();
     for (final t in _fallbackTemplates) {
-      batch.set(_db.collection('mission_templates').doc(t.id), t.toJson(), SetOptions(merge: true));
+      batch.set(
+        _db.collection('mission_templates').doc(t.id),
+        t.toJson(),
+        SetOptions(merge: true),
+      );
     }
     await batch.commit();
   }
@@ -307,7 +330,11 @@ class RewardsFirestoreService {
     for (final t in templates) {
       final key = t.period == 'weekly' ? weeklyKey : dailyKey;
       final missionId = '${key}_${t.id}';
-      final ref = _db.collection('users').doc(uid).collection('missions').doc(missionId);
+      final ref = _db
+          .collection('users')
+          .doc(uid)
+          .collection('missions')
+          .doc(missionId);
       final existing = await ref.get();
       if (existing.exists) {
         final data = existing.data() ?? <String, dynamic>{};
@@ -348,8 +375,13 @@ class RewardsFirestoreService {
     await batch.commit();
   }
 
-  Future<List<UserMission>> getMissions(String uid, {required String period}) async {
-    final periodKey = period == 'weekly' ? _weeklyKey(DateTime.now()) : _dailyKey(DateTime.now());
+  Future<List<UserMission>> getMissions(
+    String uid, {
+    required String period,
+  }) async {
+    final periodKey = period == 'weekly'
+        ? _weeklyKey(DateTime.now())
+        : _dailyKey(DateTime.now());
     final snap = await _db
         .collection('users')
         .doc(uid)
@@ -407,7 +439,10 @@ class RewardsFirestoreService {
     await batch.commit();
   }
 
-  Future<int> claimMission({required String uid, required String missionId}) async {
+  Future<int> claimMission({
+    required String uid,
+    required String missionId,
+  }) async {
     final userRef = _db.collection('users').doc(uid);
     final missionRef = userRef.collection('missions').doc(missionId);
     final historyRef = userRef.collection('points_history').doc();
@@ -481,7 +516,13 @@ class RewardsFirestoreService {
   }
 
   Future<List<Map<String, dynamic>>> getBadges(String uid) async {
-    final snap = await _db.collection('users').doc(uid).collection('badges').orderBy('earnedAt', descending: true).limit(30).get();
+    final snap = await _db
+        .collection('users')
+        .doc(uid)
+        .collection('badges')
+        .orderBy('earnedAt', descending: true)
+        .limit(30)
+        .get();
     return snap.docs.map((d) => d.data()).toList(growable: false);
   }
 
@@ -489,9 +530,13 @@ class RewardsFirestoreService {
     final field = range == 'week'
         ? 'weeklyPoints'
         : range == 'month'
-            ? 'monthlyPoints'
-            : 'totalPoints';
-    final snap = await _db.collection('users').orderBy(field, descending: true).limit(limit).get();
+        ? 'monthlyPoints'
+        : 'totalPoints';
+    final snap = await _db
+        .collection('users')
+        .orderBy(field, descending: true)
+        .limit(limit)
+        .get();
     return snap.docs.map(RankingUser.fromDoc).toList(growable: false);
   }
 
@@ -569,19 +614,28 @@ class RewardsFirestoreService {
   Future<void> onHazardousDisposed() async {
     final uid = await currentUid();
     if (uid == null) return;
-    await incrementMissionProgress(uid: uid, missionType: 'hazardous_disposal_count');
+    await incrementMissionProgress(
+      uid: uid,
+      missionType: 'hazardous_disposal_count',
+    );
   }
 
   Future<void> onKnowledgeArticleCompleted() async {
     final uid = await currentUid();
     if (uid == null) return;
-    await incrementMissionProgress(uid: uid, missionType: 'knowledge_article_complete');
+    await incrementMissionProgress(
+      uid: uid,
+      missionType: 'knowledge_article_complete',
+    );
   }
 
   Future<void> onWrongLabelFeedbackSubmitted() async {
     final uid = await currentUid();
     if (uid == null) return;
-    await incrementMissionProgress(uid: uid, missionType: 'wrong_label_feedback_count');
+    await incrementMissionProgress(
+      uid: uid,
+      missionType: 'wrong_label_feedback_count',
+    );
   }
 
   Future<void> submitLabelFeedback({
@@ -608,7 +662,8 @@ class RewardsFirestoreService {
       try {
         final file = File(imagePath);
         if (await file.exists()) {
-          storagePath = 'label_feedback/${uid ?? 'anonymous'}/${feedbackRef.id}.jpg';
+          storagePath =
+              'label_feedback/${uid ?? 'anonymous'}/${feedbackRef.id}.jpg';
           final ref = _storage.ref(storagePath);
           await ref.putFile(file, SettableMetadata(contentType: 'image/jpeg'));
           imageUrl = await ref.getDownloadURL();
@@ -626,10 +681,7 @@ class RewardsFirestoreService {
       'correctedLabel': correctedLabel,
       'confidence': confidence,
       'topCandidates': (topCandidates ?? const <MapEntry<int, double>>[])
-          .map((e) => {
-                'index': e.key,
-                'confidence': e.value,
-              })
+          .map((e) => {'index': e.key, 'confidence': e.value})
           .toList(growable: false),
       'imageUrl': imageUrl,
       'storagePath': storagePath,
@@ -650,7 +702,8 @@ class RewardsFirestoreService {
 
   String _weeklyKey(DateTime dt) {
     final firstDay = DateTime(dt.year, 1, 1);
-    final week = ((dt.difference(firstDay).inDays + firstDay.weekday) / 7).ceil();
+    final week = ((dt.difference(firstDay).inDays + firstDay.weekday) / 7)
+        .ceil();
     return '${dt.year}-W${week.toString().padLeft(2, '0')}';
   }
 }
@@ -704,4 +757,3 @@ int _toInt(dynamic v) {
   if (v is int) return v;
   return int.tryParse('$v') ?? 0;
 }
-

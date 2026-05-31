@@ -32,10 +32,10 @@ class _ScanCameraScreenState extends State<ScanCameraScreen> {
   bool _flashOn = false;
 
   // Realtime quality signals (independent of classifier accuracy)
-  double _rtLuma = 0;      // mean brightness
-  double _rtStd = 0;       // contrast / texture proxy
-  double _rtMotion = 0;    // motion / shake proxy (0..~255)
-  double _rtEdge = 0;      // edge density proxy (0..1)
+  double _rtLuma = 0; // mean brightness
+  double _rtStd = 0; // contrast / texture proxy
+  double _rtMotion = 0; // motion / shake proxy (0..~255)
+  double _rtEdge = 0; // edge density proxy (0..1)
   String _qualityHint = 'Căn chỉnh rác vào khung';
 
   // Throttle UI updates
@@ -249,11 +249,15 @@ class _ScanCameraScreenState extends State<ScanCameraScreen> {
     try {
       final pred = decodedImage == null
           ? await GarbageClassifier.instance.predictFromImageBytes(bytes)
-          : await GarbageClassifier.instance.predictFromDecodedImage(decodedImage);
+          : await GarbageClassifier.instance.predictFromDecodedImage(
+              decodedImage,
+            );
       final top2 = GarbageClassifier.instance.topK(pred.probs, k: 2);
 
       // Best-effort mission event tracking.
-      unawaited(RewardsFirestoreService.instance.onWasteScanned().catchError((_) {}));
+      unawaited(
+        RewardsFirestoreService.instance.onWasteScanned().catchError((_) {}),
+      );
 
       if (!mounted) return;
       Navigator.push(
@@ -270,14 +274,16 @@ class _ScanCameraScreenState extends State<ScanCameraScreen> {
       );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Lỗi chạy model: $e')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Lỗi chạy model: $e')));
     }
   }
 
   /// Chụp 1 ảnh duy nhất -> crop theo khung hiển thị trên UI -> detect luôn và chuyển sang màn kết quả.
-  Future<void> _captureOneCropAndPreview({required Rect overlayRectOnScreen}) async {
+  Future<void> _captureOneCropAndPreview({
+    required Rect overlayRectOnScreen,
+  }) async {
     final c = _controller;
     if (c == null || !c.value.isInitialized) return;
     if (_busy) return;
@@ -292,7 +298,11 @@ class _ScanCameraScreenState extends State<ScanCameraScreen> {
     if (!qualityOk) {
       // Warn but still proceed
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Cảnh báo: $_qualityHint (vẫn sẽ chụp và chọn ảnh tốt nhất)')),
+        SnackBar(
+          content: Text(
+            'Cảnh báo: $_qualityHint (vẫn sẽ chụp và chọn ảnh tốt nhất)',
+          ),
+        ),
       );
     }
 
@@ -337,17 +347,26 @@ class _ScanCameraScreenState extends State<ScanCameraScreen> {
       final h = cropRect.height.round().clamp(1, decoded.height - y);
 
       final cropped = img.copyCrop(decoded, x: x, y: y, width: w, height: h);
-      final croppedBytes = Uint8List.fromList(img.encodeJpg(cropped, quality: 82));
+      final croppedBytes = Uint8List.fromList(
+        img.encodeJpg(cropped, quality: 82),
+      );
 
       // Lưu tạm ra file
       final dir = await getTemporaryDirectory();
-      final outPath = '${dir.path}/camera_crop_${DateTime.now().millisecondsSinceEpoch}.jpg';
-      final writeFuture = File(outPath).writeAsBytes(croppedBytes, flush: false);
-      final predFuture = GarbageClassifier.instance.predictFromDecodedImage(cropped);
+      final outPath =
+          '${dir.path}/camera_crop_${DateTime.now().millisecondsSinceEpoch}.jpg';
+      final writeFuture = File(
+        outPath,
+      ).writeAsBytes(croppedBytes, flush: false);
+      final predFuture = GarbageClassifier.instance.predictFromDecodedImage(
+        cropped,
+      );
       final outFile = await writeFuture;
       final pred = await predFuture;
       final top2 = GarbageClassifier.instance.topK(pred.probs, k: 2);
-      unawaited(RewardsFirestoreService.instance.onWasteScanned().catchError((_) {}));
+      unawaited(
+        RewardsFirestoreService.instance.onWasteScanned().catchError((_) {}),
+      );
 
       if (!mounted) return;
       Navigator.push(
@@ -364,9 +383,9 @@ class _ScanCameraScreenState extends State<ScanCameraScreen> {
       );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Lỗi chụp/xử lý ảnh: $e')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Lỗi chụp/xử lý ảnh: $e')));
 
       // Restart stream if still on this screen
       await Future.delayed(const Duration(milliseconds: 80));
@@ -396,7 +415,10 @@ class _ScanCameraScreenState extends State<ScanCameraScreen> {
     }
 
     // BoxFit.cover scale (preview -> widget)
-    final double scale = math.max(widgetSize.width / p.width, widgetSize.height / p.height);
+    final double scale = math.max(
+      widgetSize.width / p.width,
+      widgetSize.height / p.height,
+    );
     final double displayedW = p.width * scale;
     final double displayedH = p.height * scale;
     final double dx = (widgetSize.width - displayedW) / 2.0;
@@ -450,10 +472,7 @@ class _ScanCameraScreenState extends State<ScanCameraScreen> {
             CropAspectRatioPreset.ratio16x9,
           ],
         ),
-        IOSUiSettings(
-          title: 'Crop ảnh',
-          aspectRatioLockEnabled: false,
-        ),
+        IOSUiSettings(title: 'Crop ảnh', aspectRatioLockEnabled: false),
       ],
     );
 
@@ -485,10 +504,7 @@ class _ScanCameraScreenState extends State<ScanCameraScreen> {
             initAspectRatio: CropAspectRatioPreset.square,
             aspectRatioPresets: const [CropAspectRatioPreset.square],
           ),
-          IOSUiSettings(
-            title: 'Crop ảnh',
-            aspectRatioLockEnabled: false,
-          ),
+          IOSUiSettings(title: 'Crop ảnh', aspectRatioLockEnabled: false),
         ],
       );
 
@@ -502,7 +518,10 @@ class _ScanCameraScreenState extends State<ScanCameraScreen> {
     if (_busy) return;
 
     final picker = ImagePicker();
-    final xfile = await picker.pickImage(source: ImageSource.gallery, imageQuality: 85);
+    final xfile = await picker.pickImage(
+      source: ImageSource.gallery,
+      imageQuality: 85,
+    );
     if (xfile == null) return;
 
     setState(() => _busy = true);
@@ -521,8 +540,11 @@ class _ScanCameraScreenState extends State<ScanCameraScreen> {
 
       // Lưu tạm ra file để bạn dùng imagePath như cũ
       final dir = await getTemporaryDirectory();
-      final outPath = '${dir.path}/cropped_${DateTime.now().millisecondsSinceEpoch}.jpg';
-      final writeFuture = File(outPath).writeAsBytes(croppedBytes, flush: false);
+      final outPath =
+          '${dir.path}/cropped_${DateTime.now().millisecondsSinceEpoch}.jpg';
+      final writeFuture = File(
+        outPath,
+      ).writeAsBytes(croppedBytes, flush: false);
       final decoded = img.decodeImage(croppedBytes);
       final outFile = await writeFuture;
 
@@ -536,14 +558,13 @@ class _ScanCameraScreenState extends State<ScanCameraScreen> {
       );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Lỗi chọn/crop ảnh: $e')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Lỗi chọn/crop ảnh: $e')));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
-
 
   Widget _buildFullScreenCameraPreview() {
     final c = _controller;
@@ -554,7 +575,8 @@ class _ScanCameraScreenState extends State<ScanCameraScreen> {
     final size = MediaQuery.of(context).size;
     final deviceRatio = size.width / size.height;
 
-    final isPortrait = MediaQuery.of(context).orientation == Orientation.portrait;
+    final isPortrait =
+        MediaQuery.of(context).orientation == Orientation.portrait;
     final cameraRatio = c.value.aspectRatio;
     final previewRatio = isPortrait ? (1 / cameraRatio) : cameraRatio;
 
@@ -563,10 +585,7 @@ class _ScanCameraScreenState extends State<ScanCameraScreen> {
     return Center(
       child: Transform.scale(
         scale: scale,
-        child: AspectRatio(
-          aspectRatio: previewRatio,
-          child: CameraPreview(c),
-        ),
+        child: AspectRatio(aspectRatio: previewRatio, child: CameraPreview(c)),
       ),
     );
   }
@@ -576,7 +595,8 @@ class _ScanCameraScreenState extends State<ScanCameraScreen> {
     const green = Color(0xFF2D1676);
     final size = MediaQuery.of(context).size;
     final overlayWidth = size.width * 0.90;
-    final overlayHeight = size.height * 0.60; // chiều cao khung crop lấy 60% màn hình
+    final overlayHeight =
+        size.height * 0.60; // chiều cao khung crop lấy 60% màn hình
 
     return Scaffold(
       backgroundColor: Colors.transparent,
@@ -596,14 +616,15 @@ class _ScanCameraScreenState extends State<ScanCameraScreen> {
                     child: Container(
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(24),
-                        border: Border.all(color: Colors.white.withOpacity(0.18), width: 2),
+                        border: Border.all(
+                          color: Colors.white.withOpacity(0.18),
+                          width: 2,
+                        ),
                       ),
                     ),
                   ),
                   IgnorePointer(
-                    child: CustomPaint(
-                      painter: _CornerPainter(color: green),
-                    ),
+                    child: CustomPaint(painter: _CornerPainter(color: green)),
                   ),
                 ],
               ),
@@ -617,7 +638,10 @@ class _ScanCameraScreenState extends State<ScanCameraScreen> {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  _RoundIconButton(icon: Icons.close, onTap: () => Navigator.pop(context)),
+                  _RoundIconButton(
+                    icon: Icons.close,
+                    onTap: () => Navigator.pop(context),
+                  ),
                   _RoundIconButton(
                     icon: _flashOn ? Icons.flash_on : Icons.flash_off,
                     onTap: () async {
@@ -645,19 +669,29 @@ class _ScanCameraScreenState extends State<ScanCameraScreen> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 10,
+                      ),
                       decoration: BoxDecoration(
                         color: Colors.black.withOpacity(0.55),
                         borderRadius: BorderRadius.circular(20),
-                        border: Border.all(color: Colors.white.withOpacity(0.12)),
+                        border: Border.all(
+                          color: Colors.white.withOpacity(0.12),
+                        ),
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.max, // đổi min -> max
                         children: [
-                          Icon(Icons.center_focus_strong, color: green, size: 20),
+                          Icon(
+                            Icons.center_focus_strong,
+                            color: green,
+                            size: 20,
+                          ),
                           const SizedBox(width: 10),
 
-                          Expanded( // ⭐ ép Text co lại theo chiều ngang
+                          Expanded(
+                            // ⭐ ép Text co lại theo chiều ngang
                             child: Text(
                               _qualityHint,
                               maxLines: 2,
@@ -679,25 +713,39 @@ class _ScanCameraScreenState extends State<ScanCameraScreen> {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        _RoundIconButton(icon: Icons.photo_library_outlined, onTap: _pickFromGallery),
+                        _RoundIconButton(
+                          icon: Icons.photo_library_outlined,
+                          onTap: _pickFromGallery,
+                        ),
                         GestureDetector(
-                          onTap: _busy ? null : () => _captureOneCropAndPreview(
-                            overlayRectOnScreen: Rect.fromLTWH(
-                              (size.width - overlayWidth) / 2,
-                              (size.height - overlayHeight) / 2,
-                              overlayWidth,
-                              overlayHeight,
-                            ),
-                          ),
+                          onTap: _busy
+                              ? null
+                              : () => _captureOneCropAndPreview(
+                                  overlayRectOnScreen: Rect.fromLTWH(
+                                    (size.width - overlayWidth) / 2,
+                                    (size.height - overlayHeight) / 2,
+                                    overlayWidth,
+                                    overlayHeight,
+                                  ),
+                                ),
                           child: Container(
                             width: 84,
                             height: 84,
                             decoration: BoxDecoration(
                               shape: BoxShape.circle,
-                              border: Border.all(color: green.withOpacity(_busy ? 0.35 : 1.0), width: 5),
-                              color: _busy ? Colors.grey.shade300 : Colors.white,
+                              border: Border.all(
+                                color: green.withOpacity(_busy ? 0.35 : 1.0),
+                                width: 5,
+                              ),
+                              color: _busy
+                                  ? Colors.grey.shade300
+                                  : Colors.white,
                             ),
-                            child: _busy ? const Center(child: CircularProgressIndicator()) : null,
+                            child: _busy
+                                ? const Center(
+                                    child: CircularProgressIndicator(),
+                                  )
+                                : null,
                           ),
                         ),
                         _RoundIconButton(
@@ -758,20 +806,51 @@ class _CornerPainter extends CustomPainter {
     final rect = Rect.fromLTWH(0, 0, size.width, size.height);
 
     // top-left
-    canvas.drawLine(Offset(rect.left + 18, rect.top + 18), Offset(rect.left + 18 + len, rect.top + 18), paint);
-    canvas.drawLine(Offset(rect.left + 18, rect.top + 18), Offset(rect.left + 18, rect.top + 18 + len), paint);
+    canvas.drawLine(
+      Offset(rect.left + 18, rect.top + 18),
+      Offset(rect.left + 18 + len, rect.top + 18),
+      paint,
+    );
+    canvas.drawLine(
+      Offset(rect.left + 18, rect.top + 18),
+      Offset(rect.left + 18, rect.top + 18 + len),
+      paint,
+    );
     // top-right
-    canvas.drawLine(Offset(rect.right - 18, rect.top + 18), Offset(rect.right - 18 - len, rect.top + 18), paint);
-    canvas.drawLine(Offset(rect.right - 18, rect.top + 18), Offset(rect.right - 18, rect.top + 18 + len), paint);
+    canvas.drawLine(
+      Offset(rect.right - 18, rect.top + 18),
+      Offset(rect.right - 18 - len, rect.top + 18),
+      paint,
+    );
+    canvas.drawLine(
+      Offset(rect.right - 18, rect.top + 18),
+      Offset(rect.right - 18, rect.top + 18 + len),
+      paint,
+    );
     // bottom-left
-    canvas.drawLine(Offset(rect.left + 18, rect.bottom - 18), Offset(rect.left + 18 + len, rect.bottom - 18), paint);
-    canvas.drawLine(Offset(rect.left + 18, rect.bottom - 18), Offset(rect.left + 18, rect.bottom - 18 - len), paint);
+    canvas.drawLine(
+      Offset(rect.left + 18, rect.bottom - 18),
+      Offset(rect.left + 18 + len, rect.bottom - 18),
+      paint,
+    );
+    canvas.drawLine(
+      Offset(rect.left + 18, rect.bottom - 18),
+      Offset(rect.left + 18, rect.bottom - 18 - len),
+      paint,
+    );
     // bottom-right
-    canvas.drawLine(Offset(rect.right - 18, rect.bottom - 18), Offset(rect.right - 18 - len, rect.bottom - 18), paint);
-    canvas.drawLine(Offset(rect.right - 18, rect.bottom - 18), Offset(rect.right - 18, rect.bottom - 18 - len), paint);
+    canvas.drawLine(
+      Offset(rect.right - 18, rect.bottom - 18),
+      Offset(rect.right - 18 - len, rect.bottom - 18),
+      paint,
+    );
+    canvas.drawLine(
+      Offset(rect.right - 18, rect.bottom - 18),
+      Offset(rect.right - 18, rect.bottom - 18 - len),
+      paint,
+    );
   }
 
   @override
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
-

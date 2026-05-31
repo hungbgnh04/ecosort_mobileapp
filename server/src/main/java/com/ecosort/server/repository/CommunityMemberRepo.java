@@ -11,5 +11,6 @@ import java.util.Optional;
 public interface CommunityMemberRepo extends JpaRepository<CommunityMember, Long> {
     Optional<CommunityMember> findByCommunityAndUser(Community community, User user);
     List<CommunityMember> findByUser(User user);
+    List<CommunityMember> findByCommunityAndStatusOrderByJoinedAtAsc(Community community, String status);
     long countByCommunityAndStatus(Community community, String status);
 }

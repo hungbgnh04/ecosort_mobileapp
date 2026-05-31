@@ -24,7 +24,8 @@ class GarbageClassifier {
   GarbageClassifier._();
   static final GarbageClassifier instance = GarbageClassifier._();
 
-  static const String _modelAssetPath = 'assets/models/ecosort_transport_model.onnx';
+  static const String _modelAssetPath =
+      'assets/models/ecosort_transport_model.onnx';
 
   /// Nếu ONNX của bạn export theo NCHW (thường là vậy với Ultralytics), để true.
   /// Nếu model ONNX là NHWC, set false.
@@ -69,10 +70,16 @@ class GarbageClassifier {
     _session = await _ort.createSessionFromAsset(_modelAssetPath);
 
     // Names from model
-    _inputName = _session!.inputNames.isNotEmpty ? _session!.inputNames.first : 'images';
-    _outputName = _session!.outputNames.isNotEmpty ? _session!.outputNames.first : _session!.outputNames.first;
+    _inputName = _session!.inputNames.isNotEmpty
+        ? _session!.inputNames.first
+        : 'images';
+    _outputName = _session!.outputNames.isNotEmpty
+        ? _session!.outputNames.first
+        : _session!.outputNames.first;
 
-    debugPrint('[EcoSort][ONNX] session ready: input=$_inputName output=$_outputName layout=${_isNchw ? "NCHW" : "NHWC"}');
+    debugPrint(
+      '[EcoSort][ONNX] session ready: input=$_inputName output=$_outputName layout=${_isNchw ? "NCHW" : "NHWC"}',
+    );
   }
 
   Future<void> dispose() async {
@@ -198,13 +205,17 @@ class GarbageClassifier {
 
     if (kDebugMode) {
       final sum = raw.fold<double>(0, (a, b) => a + b);
-      debugPrint('[EcoSort][ONNX] raw(len=${raw.length}, sum=${sum.toStringAsFixed(4)})');
+      debugPrint(
+        '[EcoSort][ONNX] raw(len=${raw.length}, sum=${sum.toStringAsFixed(4)})',
+      );
     }
 
     final probs = _looksLikeProbs(raw) ? raw : _softmax(raw);
 
     // Clamp về 6 class nếu output dài hơn
-    final out = probs.length > labelsVi.length ? probs.sublist(0, labelsVi.length) : probs;
+    final out = probs.length > labelsVi.length
+        ? probs.sublist(0, labelsVi.length)
+        : probs;
     return out;
   }
 
@@ -241,7 +252,11 @@ class GarbageClassifier {
   }
 
   /// Preview grayscale (Y plane) – vẫn chạy được nhưng chỉ để gating nhanh.
-  Future<GarbagePrediction> predictFromPreviewGray(Uint8List yPlane, int srcW, int srcH) async {
+  Future<GarbagePrediction> predictFromPreviewGray(
+    Uint8List yPlane,
+    int srcW,
+    int srcH,
+  ) async {
     await load();
 
     // Build a fake RGB image from grayscale
@@ -259,7 +274,9 @@ class GarbageClassifier {
     final input = _buildInputFromRgbImage(rgb);
     final raw = await _run(input);
     final probs = _looksLikeProbs(raw) ? raw : _softmax(raw);
-    final out = probs.length > labelsVi.length ? probs.sublist(0, labelsVi.length) : probs;
+    final out = probs.length > labelsVi.length
+        ? probs.sublist(0, labelsVi.length)
+        : probs;
 
     int best = 0;
     for (int i = 1; i < out.length; i++) {
@@ -283,7 +300,7 @@ class GarbageClassifier {
 
     final entries = List<MapEntry<int, double>>.generate(
       probs.length,
-          (i) => MapEntry(i, probs[i]),
+      (i) => MapEntry(i, probs[i]),
     );
 
     entries.sort((a, b) => b.value.compareTo(a.value));

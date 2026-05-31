@@ -47,14 +47,12 @@ class GroupGoal {
     required this.status,
   });
 
-  bool get isCompleted => status == 'completed' || currentPoints >= targetPoints;
+  bool get isCompleted =>
+      status == 'completed' || currentPoints >= targetPoints;
 
   bool isExpired(DateTime now) => now.isAfter(endDate);
 
-  GroupGoal copyWith({
-    int? currentPoints,
-    String? status,
-  }) {
+  GroupGoal copyWith({int? currentPoints, String? status}) {
     return GroupGoal(
       id: id,
       groupId: groupId,
@@ -124,10 +122,7 @@ class LocalWasteMission {
 
   bool get isCompleted => status == 'completed' || currentCount >= targetCount;
 
-  LocalWasteMission copyWith({
-    int? currentCount,
-    String? status,
-  }) {
+  LocalWasteMission copyWith({int? currentCount, String? status}) {
     return LocalWasteMission(
       id: id,
       groupId: groupId,
@@ -157,7 +152,8 @@ GroupGoal createWeeklyGroupGoal({
     id: 'goal_${groupId}_${_dateKey(startDate)}',
     groupId: groupId,
     title: 'Góp điểm đổi hộp thu pin cho lớp',
-    description: 'Cả nhóm cùng góp điểm từ hoạt động phân loại rác để đạt mục tiêu tuần.',
+    description:
+        'Cả nhóm cùng góp điểm từ hoạt động phân loại rác để đạt mục tiêu tuần.',
     targetPoints: targetPoints,
     currentPoints: currentPoints,
     startDate: startDate,
@@ -190,11 +186,13 @@ ImpactReceipt generateImpactReceipt(
   final today = now ?? DateTime.now();
   final weekStart = _weekStart(today);
   final weekEnd = weekStart.add(const Duration(days: 7));
-  final weeklyScans = scans.where((scan) {
-    return scan.groupId == groupId &&
-        !scan.createdAt.isBefore(weekStart) &&
-        scan.createdAt.isBefore(weekEnd);
-  }).toList(growable: false);
+  final weeklyScans = scans
+      .where((scan) {
+        return scan.groupId == groupId &&
+            !scan.createdAt.isBefore(weekStart) &&
+            scan.createdAt.isBefore(weekEnd);
+      })
+      .toList(growable: false);
   final collectionPointKeys = <String>{};
   var correctScans = 0;
   var hazardousWasteCount = 0;
@@ -234,14 +232,17 @@ List<LocalWasteMission> generateLocalWasteMissions(
   final startDate = DateTime(today.year, today.month, today.day);
   final endDate = startDate.add(const Duration(days: 7));
   final activeKeys = existingMissions
-      .where((mission) => mission.groupId == groupId && mission.status == 'active')
+      .where(
+        (mission) => mission.groupId == groupId && mission.status == 'active',
+      )
       .map((mission) => _missionKey(mission.targetWasteType, mission.district))
       .toSet();
 
   final counts = <String, _WasteDistrictBucket>{};
   for (final scan in scans) {
     if (scan.groupId != groupId) continue;
-    if (scan.createdAt.isBefore(windowStart) || scan.createdAt.isAfter(today)) continue;
+    if (scan.createdAt.isBefore(windowStart) || scan.createdAt.isAfter(today))
+      continue;
     if (scan.wasteType.trim().isEmpty || scan.district.trim().isEmpty) continue;
 
     final wasteType = scan.wasteType.trim();
@@ -292,18 +293,21 @@ List<LocalWasteMission> updateLocalWasteMissionProgress(
   List<LocalWasteMission> missions,
   WasteScan scan,
 ) {
-  return missions.map((mission) {
-    if (mission.status != 'active') return mission;
-    if (mission.groupId != scan.groupId) return mission;
-    if (_missionKey(mission.targetWasteType, mission.district) != _missionKey(scan.wasteType, scan.district)) {
-      return mission;
-    }
-    final nextCount = mission.currentCount + 1;
-    return mission.copyWith(
-      currentCount: nextCount,
-      status: nextCount >= mission.targetCount ? 'completed' : 'active',
-    );
-  }).toList(growable: false);
+  return missions
+      .map((mission) {
+        if (mission.status != 'active') return mission;
+        if (mission.groupId != scan.groupId) return mission;
+        if (_missionKey(mission.targetWasteType, mission.district) !=
+            _missionKey(scan.wasteType, scan.district)) {
+          return mission;
+        }
+        final nextCount = mission.currentCount + 1;
+        return mission.copyWith(
+          currentCount: nextCount,
+          status: nextCount >= mission.targetCount ? 'completed' : 'active',
+        );
+      })
+      .toList(growable: false);
 }
 
 bool hasGroupScanData(List<WasteScan> scans, String groupId, {DateTime? now}) {
@@ -341,7 +345,9 @@ String _slug(String value) {
   final buffer = StringBuffer();
   var previousDash = false;
   for (final codeUnit in lower.codeUnits) {
-    final isLetterOrDigit = (codeUnit >= 48 && codeUnit <= 57) || (codeUnit >= 97 && codeUnit <= 122);
+    final isLetterOrDigit =
+        (codeUnit >= 48 && codeUnit <= 57) ||
+        (codeUnit >= 97 && codeUnit <= 122);
     if (isLetterOrDigit) {
       buffer.writeCharCode(codeUnit);
       previousDash = false;
@@ -377,8 +383,5 @@ class _WasteDistrictBucket {
   final String district;
   int count = 0;
 
-  _WasteDistrictBucket({
-    required this.wasteType,
-    required this.district,
-  });
+  _WasteDistrictBucket({required this.wasteType, required this.district});
 }

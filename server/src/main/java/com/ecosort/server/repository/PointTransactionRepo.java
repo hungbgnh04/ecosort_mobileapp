@@ -8,4 +8,5 @@ import java.util.List;
 
 public interface PointTransactionRepo extends JpaRepository<PointTransaction, Long> {
     List<PointTransaction> findByUserOrderByCreatedAtDesc(User user);
+    boolean existsByUserAndSourceTypeAndSourceId(User user, String sourceType, Long sourceId);
 }

@@ -1,22 +1,11 @@
 import 'package:flutter/material.dart';
 
-import '../data/waste_guides.dart';
+import '../config/app_theme.dart';
 import '../services/points_service.dart';
 import '../services/user_profile_service.dart';
-import 'community_screen.dart';
-import 'map_screen.dart';
 import 'profile_screen.dart';
-import 'rewards_screen.dart';
 import 'scan_camera_screen.dart';
-import 'waste_result_screen.dart';
 
-/// Trang chủ bản tối ưu hiệu năng.
-///
-/// Lý do refactor:
-/// - Bản cũ dùng SingleChildScrollView + GridView shrinkWrap + nhiều shadow/gradient.
-/// - Trên emulator/thiết bị yếu có thể gây jank, log RenderEngineTimes maximum size[64]
-///   và cảm giác app bị treo khi kéo lên/xuống.
-/// - Bản này dùng một ListView chính, section nhẹ, không nested scroll.
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
 
@@ -25,8 +14,6 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  static const Color _primary = Color(0xFF2D1676);
-
   int _points = 0;
   int _streak = 0;
   String _name = 'Bạn';
@@ -47,9 +34,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final future = _loadInternal();
     _loadFuture = future;
     future.whenComplete(() {
-      if (identical(_loadFuture, future)) {
-        _loadFuture = null;
-      }
+      if (identical(_loadFuture, future)) _loadFuture = null;
     });
     return future;
   }
@@ -57,210 +42,88 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _loadInternal() async {
     try {
       final profile = await UserProfileService.instance.getProfile();
-      final pts = await PointsService.instance.getTotal();
+      final points = await PointsService.instance.getTotal();
       final streak = await PointsService.instance.getStreak();
-      final hist = await PointsService.instance.getHistory(limit: 10);
+      final history = await PointsService.instance.getHistory(limit: 10);
       if (!mounted) return;
       setState(() {
         _name = profile.displayName;
         _photoUrl = profile.photoUrl;
-        _points = pts;
+        _points = points;
         _streak = streak;
-        _history = hist;
+        _history = history;
         _loading = false;
       });
     } catch (_) {
-      if (!mounted) return;
-      setState(() => _loading = false);
+      if (mounted) setState(() => _loading = false);
     }
+  }
+
+  Future<void> _scan() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const ScanCameraScreen()),
+    );
+    if (mounted) await _load();
   }
 
   @override
   Widget build(BuildContext context) {
-    return SafeArea(
-      child: RefreshIndicator(
+    return Scaffold(
+      body: RefreshIndicator(
         onRefresh: _load,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(18, 14, 18, 28),
+          padding: const EdgeInsets.fromLTRB(18, 12, 18, 28),
           children: [
             _Header(name: _name, photoUrl: _photoUrl),
-            const SizedBox(height: 14),
-            _PointsCard(loading: _loading, points: _points, streak: _streak),
             const SizedBox(height: 18),
-            Center(
-              child: _ScanButton(
-                onTap: () async {
-                  await Navigator.push(context, MaterialPageRoute(builder: (_) => const ScanCameraScreen()));
-                  await _load();
-                },
+            _PointsHero(loading: _loading, points: _points, streak: _streak),
+            const SizedBox(height: 24),
+            Center(child: _ScanAction(onTap: _scan)),
+            const SizedBox(height: 12),
+            const Text(
+              'Bắt đầu phân loại rác thải ngay\nđể nhận điểm thưởng.',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: EcoTheme.muted,
+                fontSize: 14,
+                height: 1.4,
               ),
             ),
-            const SizedBox(height: 18),
-            const _SectionTitle('Tiện ích nhanh'),
+            const SizedBox(height: 28),
+            _SectionHeader(
+              title: 'Lịch sử gần đây',
+              onSeeAll: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const ProfileScreen()),
+              ),
+            ),
             const SizedBox(height: 10),
-            _ActionGridLite(
-              children: [
-                _ActionTile(
-                  title: 'Hướng dẫn',
-                  subtitle: '6 nhóm rác',
-                  icon: Icons.menu_book_rounded,
-                  color: _primary,
-                  onTap: () => _openGuidePicker(context),
-                ),
-                _ActionTile(
-                  title: 'Bản đồ',
-                  subtitle: 'Điểm thu gom',
-                  icon: Icons.map_rounded,
-                  color: const Color(0xFF1976D2),
-                  onTap: () => Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => const MapScreen(
-                        title: 'Điểm thu gom gần bạn',
-                        source: 'home',
-                        highlightNearest: true,
-                      ),
-                    ),
-                  ),
-                ),
-                _ActionTile(
-                  title: 'Thử thách',
-                  subtitle: 'Nhận điểm xanh',
-                  icon: Icons.emoji_events_rounded,
-                  color: const Color(0xFFEF6C00),
-                  onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const RewardsScreen())),
-                ),
-                _ActionTile(
-                  title: 'Thành tích',
-                  subtitle: 'Hồ sơ xanh',
-                  icon: Icons.star_rounded,
-                  color: const Color(0xFF7C3AED),
-                  onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ProfileScreen())),
-                ),
-              ],
-            ),
-            const SizedBox(height: 18),
-            const _SectionTitle('Cộng đồng & bản đồ'),
-            const SizedBox(height: 10),
-            _ActionGridLite(
-              children: [
-                _ActionTile(
-                  title: 'Hội nhóm',
-                  subtitle: 'Thi đua xanh',
-                  icon: Icons.groups_rounded,
-                  color: _primary,
-                  onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CommunityScreen())),
-                ),
-                _ActionTile(
-                  title: 'Map nâng cao',
-                  subtitle: 'Lọc loại rác',
-                  icon: Icons.map_outlined,
-                  color: const Color(0xFF1976D2),
-                  onTap: () => Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => const MapScreen(
-                        title: 'Bản đồ thu gom nâng cao',
-                        source: 'home_advanced',
-                        highlightNearest: true,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 22),
-            Row(
-              children: [
-                const Expanded(child: _SectionTitle('Lịch sử gần đây')),
-                TextButton(
-                  onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ProfileScreen())),
-                  child: const Text('Xem tất cả', style: TextStyle(color: _primary, fontWeight: FontWeight.w800)),
-                ),
-              ],
-            ),
-            const SizedBox(height: 6),
             if (_loading)
-              const _LiteCard(child: Text('Đang tải lịch sử...', style: TextStyle(fontWeight: FontWeight.w700, color: Color(0xFF6B7280))))
+              const _InfoCard(text: 'Đang tải lịch sử...')
             else if (_history.isEmpty)
-              const _LiteCard(child: Text('Chưa có hoạt động nào. Hãy thử chụp & phân loại một món rác nhé!', style: TextStyle(fontWeight: FontWeight.w700, color: Color(0xFF6B7280))))
+              const _InfoCard(
+                text:
+                    'Chưa có hoạt động nào. Hãy quét món rác đầu tiên của bạn.',
+              )
             else
-              ..._history.take(3).map(
-                    (e) => Padding(
-                      padding: const EdgeInsets.only(bottom: 10),
-                      child: _HistoryTile(
-                        e: e,
-                        onFixLabel: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ProfileScreen())),
-                      ),
-                    ),
-                  ),
-            const SizedBox(height: 14),
-            const _ModelHintLite(),
+              for (final event in _history.take(3)) ...[
+                _HistoryTile(event: event),
+                const SizedBox(height: 10),
+              ],
+            const SizedBox(height: 12),
+            const Text(
+              'Gợi ý hành động xanh',
+              style: TextStyle(
+                color: EcoTheme.ink,
+                fontSize: 18,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            const SizedBox(height: 10),
+            const _TipCard(),
           ],
-        ),
-      ),
-    );
-  }
-
-  Future<void> _openGuidePicker(BuildContext context) async {
-    final selected = await showModalBottomSheet<String>(
-      context: context,
-      showDragHandle: true,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
-      builder: (ctx) {
-        final items = <({String key, WasteGuide guide})>[
-          (key: 'hazardous', guide: kHazardousGuide),
-          (key: 'metal', guide: kMetalGuide),
-          (key: 'organic', guide: kOrganicGuide),
-          (key: 'paper_carton', guide: kPaperCartonGuide),
-          (key: 'plastic', guide: kPlasticGuide),
-          (key: 'rubber_tire', guide: kRubberTireGuide),
-        ];
-
-        return SafeArea(
-          child: ListView.separated(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 18),
-            itemCount: items.length,
-            separatorBuilder: (_, __) => const SizedBox(height: 8),
-            itemBuilder: (_, i) {
-              final g = items[i].guide;
-              return ListTile(
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                tileColor: const Color(0xFFFAFAFC),
-                leading: Container(
-                  width: 40,
-                  height: 40,
-                  decoration: BoxDecoration(color: _primary.withValues(alpha: 0.10), borderRadius: BorderRadius.circular(12)),
-                  child: const Icon(Icons.recycling_rounded, color: _primary),
-                ),
-                title: Text(g.title, style: const TextStyle(fontWeight: FontWeight.w900)),
-                subtitle: Text(g.summary, maxLines: 1, overflow: TextOverflow.ellipsis),
-                trailing: const Icon(Icons.chevron_right_rounded),
-                onTap: () => Navigator.pop(ctx, items[i].key),
-              );
-            },
-          ),
-        );
-      },
-    );
-
-    if (!mounted || selected == null) return;
-    final guide = guideForKey(selected);
-    _openResult(context, key: selected, label: guide.title);
-  }
-
-  void _openResult(BuildContext context, {required String key, required String label}) {
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => WasteResultScreen(
-          predictedKey: key,
-          predictedLabel: label,
-          confidence: 1.0,
-          imageAsset: 'assets/images/demo_bottle.webp',
-          allowGuideSteps: false,
         ),
       ),
     );
@@ -270,6 +133,7 @@ class _HomeScreenState extends State<HomeScreen> {
 class _Header extends StatelessWidget {
   final String name;
   final String? photoUrl;
+
   const _Header({required this.name, required this.photoUrl});
 
   @override
@@ -279,100 +143,182 @@ class _Header extends StatelessWidget {
         Container(
           width: 44,
           height: 44,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(color: const Color(0xFF2D1676), borderRadius: BorderRadius.circular(14)),
-          child: Image.asset('assets/images/logoECOMeSort1.png', fit: BoxFit.contain),
+          padding: const EdgeInsets.all(5),
+          decoration: BoxDecoration(
+            color: EcoTheme.surface,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: EcoTheme.outlineVariant),
+          ),
+          child: Image.asset('assets/images/logoECOMeSort1.png'),
         ),
         const SizedBox(width: 12),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('ECOMeSort', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w900, letterSpacing: 1.2, color: Color(0xFF2D1676))),
+              const Text(
+                'ECOMeSort',
+                style: TextStyle(
+                  color: EcoTheme.primary,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 1,
+                ),
+              ),
               const SizedBox(height: 2),
-              Text('Chào, $name!', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900)),
+              Text(
+                'Xin chào, $name!',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: EcoTheme.ink,
+                  fontSize: 19,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
             ],
           ),
         ),
-        Container(
-          width: 40,
-          height: 40,
-          decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: const Color(0x332D1676))),
-          clipBehavior: Clip.antiAlias,
-          child: Image(
-            image: photoUrl != null && photoUrl!.isNotEmpty ? NetworkImage(photoUrl!) : const AssetImage('assets/images/avatar.webp') as ImageProvider,
-            fit: BoxFit.cover,
-            errorBuilder: (_, __, ___) => const Icon(Icons.person_rounded, color: Color(0xFF2D1676)),
-          ),
+        CircleAvatar(
+          radius: 21,
+          backgroundColor: EcoTheme.surfaceLow,
+          foregroundImage: photoUrl != null && photoUrl!.isNotEmpty
+              ? NetworkImage(photoUrl!)
+              : const AssetImage('assets/images/avatar.webp') as ImageProvider,
         ),
       ],
     );
   }
 }
 
-class _PointsCard extends StatelessWidget {
+class _PointsHero extends StatelessWidget {
   final bool loading;
   final int points;
   final int streak;
-  const _PointsCard({required this.loading, required this.points, required this.streak});
+
+  const _PointsHero({
+    required this.loading,
+    required this.points,
+    required this.streak,
+  });
 
   @override
   Widget build(BuildContext context) {
-    final rank = _rankName(points);
-    return _LiteCard(
-      child: Row(
+    final rank = _rank(points);
+    final next = _nextRank(points);
+    final progress = next.$2 == 0 ? 1.0 : (points / next.$2).clamp(0.0, 1.0);
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: [EcoTheme.primaryContainer, EcoTheme.primary],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(24),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const Text('Điểm tích lũy', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w900, color: Color(0xFF9CA3AF), letterSpacing: 1.1)),
-              const SizedBox(height: 4),
-              Text(loading ? '…' : '$points pts', style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w900, color: Color(0xFF2D1676))),
-            ]),
+          const Text(
+            'ĐIỂM SINH THÁI HIỆN TẠI',
+            style: TextStyle(
+              color: Colors.white70,
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 1.2,
+            ),
           ),
-          Container(width: 1, height: 44, color: const Color(0xFFE5E7EB)),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const Text('Hạng hiện tại', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w900, color: Color(0xFF9CA3AF), letterSpacing: 1.1)),
-              const SizedBox(height: 6),
-              Text(loading ? '…' : rank, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900)),
-              const SizedBox(height: 5),
-              Text(loading ? '…' : '$streak ngày liên tiếp', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Color(0xFF6B7280))),
-            ]),
+          const SizedBox(height: 8),
+          Text(
+            loading ? '...' : '$points',
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 42,
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+          const SizedBox(height: 3),
+          Text(
+            loading ? 'Đang tải hạng...' : '$rank • $streak ngày liên tiếp',
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 14),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(999),
+            child: LinearProgressIndicator(
+              value: loading ? 0 : progress,
+              minHeight: 7,
+              backgroundColor: Colors.white24,
+              color: EcoTheme.secondary,
+            ),
+          ),
+          const SizedBox(height: 7),
+          Text(
+            loading
+                ? 'Đang đồng bộ điểm...'
+                : next.$2 == 0
+                ? 'Bạn đã đạt hạng cao nhất'
+                : 'Còn ${next.$2 - points} điểm để lên ${next.$1}',
+            style: const TextStyle(color: Colors.white70, fontSize: 12),
           ),
         ],
       ),
     );
   }
 
-  static String _rankName(int points) {
+  static String _rank(int points) {
     if (points >= 1000) return 'Eco Master';
     if (points >= 500) return 'Eco Hero';
     if (points >= 200) return 'Green Builder';
     if (points >= 50) return 'Eco Learner';
     return 'Green Starter';
   }
+
+  static (String, int) _nextRank(int points) {
+    if (points < 50) return ('Eco Learner', 50);
+    if (points < 200) return ('Green Builder', 200);
+    if (points < 500) return ('Eco Hero', 500);
+    if (points < 1000) return ('Eco Master', 1000);
+    return ('Eco Master', 0);
+  }
 }
 
-class _ScanButton extends StatelessWidget {
+class _ScanAction extends StatelessWidget {
   final VoidCallback onTap;
-  const _ScanButton({required this.onTap});
+
+  const _ScanAction({required this.onTap});
 
   @override
   Widget build(BuildContext context) {
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(999),
-      child: Container(
-        width: 180,
-        height: 180,
-        decoration: const BoxDecoration(shape: BoxShape.circle, color: Color(0xFF2D1676)),
+      customBorder: const CircleBorder(),
+      child: Ink(
+        width: 164,
+        height: 164,
+        decoration: const BoxDecoration(
+          color: EcoTheme.primary,
+          shape: BoxShape.circle,
+        ),
         child: const Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(Icons.camera_enhance_rounded, size: 56, color: Colors.white),
+            Icon(Icons.document_scanner_rounded, color: Colors.white, size: 52),
             SizedBox(height: 8),
-            Text('CHỤP &\nPHÂN LOẠI', textAlign: TextAlign.center, style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, letterSpacing: 1.2, fontSize: 16)),
+            Text(
+              'QUÉT RÁC',
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 16,
+                fontWeight: FontWeight.w900,
+                letterSpacing: 1.2,
+              ),
+            ),
           ],
         ),
       ),
@@ -380,126 +326,146 @@ class _ScanButton extends StatelessWidget {
   }
 }
 
-class _SectionTitle extends StatelessWidget {
-  final String text;
-  const _SectionTitle(this.text);
-
-  @override
-  Widget build(BuildContext context) {
-    return Text(text, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w900));
-  }
-}
-
-class _ActionGridLite extends StatelessWidget {
-  final List<Widget> children;
-  const _ActionGridLite({required this.children});
-
-  @override
-  Widget build(BuildContext context) {
-    return Wrap(
-      spacing: 12,
-      runSpacing: 12,
-      children: children.map((child) {
-        final width = (MediaQuery.of(context).size.width - 48) / 2;
-        return SizedBox(width: width, child: child);
-      }).toList(),
-    );
-  }
-}
-
-class _ActionTile extends StatelessWidget {
+class _SectionHeader extends StatelessWidget {
   final String title;
-  final String subtitle;
-  final IconData icon;
-  final Color color;
-  final VoidCallback onTap;
-  const _ActionTile({required this.title, required this.subtitle, required this.icon, required this.color, required this.onTap});
+  final VoidCallback onSeeAll;
+
+  const _SectionHeader({required this.title, required this.onSeeAll});
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(18),
-      child: Container(
-        height: 126,
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18), border: Border.all(color: const Color(0xFFE7E1F4))),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Container(width: 42, height: 42, decoration: BoxDecoration(color: color.withValues(alpha: 0.10), borderRadius: BorderRadius.circular(14)), child: Icon(icon, color: color)),
-          const Spacer(),
-          Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w900, color: Color(0xFF374151))),
-          const SizedBox(height: 4),
-          Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF6B7280))),
-        ]),
-      ),
-    );
-  }
-}
-
-class _LiteCard extends StatelessWidget {
-  final Widget child;
-  const _LiteCard({required this.child});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18), border: Border.all(color: const Color(0xFFE7E1F4))),
-      child: child,
+    return Row(
+      children: [
+        Expanded(
+          child: Text(
+            title,
+            style: const TextStyle(
+              color: EcoTheme.ink,
+              fontSize: 18,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ),
+        TextButton(onPressed: onSeeAll, child: const Text('Xem tất cả')),
+      ],
     );
   }
 }
 
 class _HistoryTile extends StatelessWidget {
-  final PointsEvent e;
-  final VoidCallback onFixLabel;
-  const _HistoryTile({required this.e, required this.onFixLabel});
+  final PointsEvent event;
+
+  const _HistoryTile({required this.event});
 
   @override
   Widget build(BuildContext context) {
-    final sign = e.points >= 0 ? '+' : '';
-    return _LiteCard(
-      child: Row(children: [
-        Container(width: 42, height: 42, decoration: BoxDecoration(color: const Color(0xFFF3F4F6), borderRadius: BorderRadius.circular(14)), child: const Icon(Icons.check_circle_rounded, color: Color(0xFF2D1676))),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(e.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w900)),
-            const SizedBox(height: 2),
-            Text(_timeLabel(e.at), style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF6B7280))),
-          ]),
-        ),
-        const SizedBox(width: 8),
-        Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.end, children: [
-          Text('$sign${e.points}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: Color(0xFF2D1676))),
-          InkWell(onTap: onFixLabel, child: const Padding(padding: EdgeInsets.symmetric(vertical: 4), child: Text('Sai nhãn?', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFF64748B), decoration: TextDecoration.underline)))),
-        ]),
-      ]),
+    final positive = event.points >= 0;
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: EcoTheme.surface,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: EcoTheme.outlineVariant),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 42,
+            height: 42,
+            decoration: BoxDecoration(
+              color: EcoTheme.primary.withValues(alpha: 0.1),
+              shape: BoxShape.circle,
+            ),
+            child: Icon(
+              positive ? Icons.eco_rounded : Icons.redeem_rounded,
+              color: EcoTheme.primary,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  event.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  _date(event.at),
+                  style: const TextStyle(color: EcoTheme.muted, fontSize: 12),
+                ),
+              ],
+            ),
+          ),
+          Text(
+            '${positive ? '+' : ''}${event.points}',
+            style: TextStyle(
+              color: positive ? EcoTheme.success : Colors.redAccent,
+              fontSize: 16,
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+        ],
+      ),
     );
   }
 
-  static String _two(int v) => v.toString().padLeft(2, '0');
-
-  static String _timeLabel(DateTime at) {
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    final day = DateTime(at.year, at.month, at.day);
-    final hm = '${_two(at.hour)}:${_two(at.minute)}';
-    if (day == today) return 'Hôm nay, $hm';
-    if (day == today.subtract(const Duration(days: 1))) return 'Hôm qua, $hm';
-    return '${_two(at.day)}/${_two(at.month)}, $hm';
+  static String _date(DateTime value) {
+    final local = value.toLocal();
+    final day = local.day.toString().padLeft(2, '0');
+    final month = local.month.toString().padLeft(2, '0');
+    final hour = local.hour.toString().padLeft(2, '0');
+    final minute = local.minute.toString().padLeft(2, '0');
+    return '$day/$month • $hour:$minute';
   }
 }
 
-class _ModelHintLite extends StatelessWidget {
-  const _ModelHintLite();
+class _InfoCard extends StatelessWidget {
+  final String text;
+
+  const _InfoCard({required this.text});
 
   @override
   Widget build(BuildContext context) {
-    return const _LiteCard(
-      child: Text(
-        'AI phân loại rác hỗ trợ nhận diện nhanh. Kết quả nên được xác nhận lại trước khi xử lý rác nguy hại.',
-        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF6B7280)),
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: EcoTheme.surface,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: EcoTheme.outlineVariant),
+      ),
+      child: Text(text, style: const TextStyle(color: EcoTheme.muted)),
+    );
+  }
+}
+
+class _TipCard extends StatelessWidget {
+  const _TipCard();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: EcoTheme.surface,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: EcoTheme.outlineVariant),
+      ),
+      child: const Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.lightbulb_outline_rounded, color: EcoTheme.secondary),
+          SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              'Làm sạch chai, lon và hộp trước khi đưa tới điểm thu gom để tăng khả năng tái chế.',
+              style: TextStyle(color: EcoTheme.muted, height: 1.45),
+            ),
+          ),
+        ],
       ),
     );
   }

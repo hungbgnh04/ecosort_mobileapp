@@ -72,11 +72,9 @@ class _StartupScreenState extends State<StartupScreen>
     await Future<void>.delayed(const Duration(milliseconds: 250));
     if (!mounted) return;
 
-    Navigator.of(context).pushReplacement(
-      MaterialPageRoute(
-        builder: (_) => widget.next,
-      ),
-    );
+    Navigator.of(
+      context,
+    ).pushReplacement(MaterialPageRoute(builder: (_) => widget.next));
   }
 
   @override
@@ -288,9 +286,9 @@ class _ThinProgressBar extends StatelessWidget {
                       begin: Alignment.centerLeft,
                       end: Alignment.centerRight,
                       colors: [
-                        const Color(0xFF2D1676).withAlpha(13),  // ~0.05
+                        const Color(0xFF2D1676).withAlpha(13), // ~0.05
                         const Color(0xFF2D1676).withAlpha(230), // ~0.9
-                        const Color(0xFF2D1676).withAlpha(13),  // ~0.05
+                        const Color(0xFF2D1676).withAlpha(13), // ~0.05
                       ],
                     ),
                   ),

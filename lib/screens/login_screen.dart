@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
+import '../config/app_theme.dart';
 import '../services/google_account_service.dart';
 import '../services/points_service.dart';
 import '../services/user_profile_service.dart';
@@ -35,8 +36,6 @@ class _LoginScreenState extends State<LoginScreen> {
         email: user.email,
         photoUrl: user.photoUrl,
       );
-
-      // Sync points from Firestore so local cache is up-to-date after login.
       await PointsService.instance.syncFromFirestore();
 
       if (!mounted) return;
@@ -48,8 +47,8 @@ class _LoginScreenState extends State<LoginScreen> {
         MaterialPageRoute(builder: (_) => const RootShell()),
         (_) => false,
       );
-    } on GoogleSignInSetupException catch (e) {
-      debugPrint('[EcoSort] Google Sign-In setup error: $e');
+    } on GoogleSignInSetupException catch (error) {
+      debugPrint('[EcoSort] Google Sign-In setup error: $error');
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -58,10 +57,10 @@ class _LoginScreenState extends State<LoginScreen> {
           ),
         ),
       );
-    } catch (e) {
+    } catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Đăng nhập Google thất bại: $e')),
+        SnackBar(content: Text('Đăng nhập Google thất bại: $error')),
       );
     } finally {
       if (mounted) setState(() => _loading = false);
@@ -81,9 +80,6 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
-    const green = Color(0xFF2D1676);
-    const cardBg = Color(0xFFF2EFFA);
-
     return Scaffold(
       body: SafeArea(
         child: Center(
@@ -92,59 +88,59 @@ class _LoginScreenState extends State<LoginScreen> {
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 460),
               child: Container(
-                padding: const EdgeInsets.fromLTRB(18, 24, 18, 18),
+                padding: const EdgeInsets.fromLTRB(20, 26, 20, 18),
                 decoration: BoxDecoration(
-                  color: cardBg,
-                  borderRadius: BorderRadius.circular(22),
+                  color: EcoTheme.surface,
+                  borderRadius: BorderRadius.circular(24),
+                  border: Border.all(color: EcoTheme.outlineVariant),
                 ),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Container(
-                      width: 86,
-                      height: 86,
+                      width: 92,
+                      height: 92,
+                      padding: const EdgeInsets.all(5),
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(26),
-                        color: Colors.white,
+                        color: EcoTheme.surfaceLow,
                       ),
                       child: ClipRRect(
-                        borderRadius: BorderRadius.circular(26),
+                        borderRadius: BorderRadius.circular(22),
                         child: Image.asset(
                           'assets/images/logoECOMeSort1_trim.png',
                           fit: BoxFit.cover,
                         ),
                       ),
                     ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 18),
                     const Text(
-                      'Đăng nhập Google',
-                      style: TextStyle(fontSize: 26, fontWeight: FontWeight.w900),
+                      'Đăng nhập ECOMeSort',
+                      style: TextStyle(
+                        color: EcoTheme.ink,
+                        fontSize: 26,
+                        fontWeight: FontWeight.w900,
+                      ),
                     ),
                     const SizedBox(height: 8),
                     const Text(
-                      'Đăng nhập để đồng bộ hồ sơ, ảnh đại diện, nhiệm vụ, huy hiệu và bảng xếp hạng.',
+                      'Đồng bộ hồ sơ, điểm xanh, nhiệm vụ, huy hiệu và bảng xếp hạng trên mọi thiết bị.',
                       textAlign: TextAlign.center,
-                      style: TextStyle(color: Colors.black87, height: 1.35),
+                      style: TextStyle(color: EcoTheme.muted, height: 1.45),
                     ),
-                    const SizedBox(height: 20),
+                    const SizedBox(height: 22),
                     SizedBox(
                       width: double.infinity,
-                      height: 48,
-                      child: ElevatedButton(
+                      child: FilledButton(
                         onPressed: _loading ? null : _loginWithGoogle,
-                        style: ElevatedButton.styleFrom(
-                          elevation: 0,
-                          backgroundColor: green,
-                          foregroundColor: Colors.white,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                        ),
                         child: _loading
                             ? const SizedBox(
                                 width: 22,
                                 height: 22,
-                                child: CircularProgressIndicator(strokeWidth: 2),
+                                child: CircularProgressIndicator(
+                                  color: Colors.white,
+                                  strokeWidth: 2,
+                                ),
                               )
                             : Row(
                                 mainAxisAlignment: MainAxisAlignment.center,
@@ -154,10 +150,12 @@ class _LoginScreenState extends State<LoginScreen> {
                                     width: 18,
                                     height: 18,
                                   ),
-                                  const SizedBox(width: 8),
+                                  const SizedBox(width: 9),
                                   const Text(
                                     'Tiếp tục với Google',
-                                    style: TextStyle(fontWeight: FontWeight.w800),
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.w800,
+                                    ),
                                   ),
                                 ],
                               ),
@@ -175,7 +173,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     const Text(
                       'Chế độ khách vẫn dùng được quét rác, hướng dẫn và bản đồ.',
                       textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 12, color: Colors.black54),
+                      style: TextStyle(color: EcoTheme.muted, fontSize: 12),
                     ),
                   ],
                 ),
@@ -187,4 +185,3 @@ class _LoginScreenState extends State<LoginScreen> {
     );
   }
 }
-

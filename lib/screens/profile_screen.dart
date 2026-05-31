@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../services/points_service.dart';
 import '../services/google_account_service.dart';
 import '../services/user_profile_service.dart';
+import 'points_history_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -17,7 +18,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
   List<PointsEvent> _history = const [];
   bool _loading = true;
   bool _googleActionLoading = false;
-  UserProfile _profile = const UserProfile(displayName: 'Khách', handle: 'guest');
+  UserProfile _profile = const UserProfile(
+    displayName: 'Khách',
+    handle: 'guest',
+  );
 
   Future<void>? _loadFuture;
 
@@ -69,9 +73,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
       );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Không thể liên kết Google: $e')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Không thể liên kết Google: $e')));
     } finally {
       if (mounted) setState(() => _googleActionLoading = false);
     }
@@ -87,13 +91,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
       await _load();
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Đã đăng xuất. Bạn đang dùng app ở chế độ khách.')),
+        const SnackBar(
+          content: Text('Đã đăng xuất. Bạn đang dùng app ở chế độ khách.'),
+        ),
       );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Không thể đăng xuất Google: $e')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Không thể đăng xuất Google: $e')));
     } finally {
       if (mounted) setState(() => _googleActionLoading = false);
     }
@@ -112,7 +118,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final email = _profile.email?.trim();
     final hasEmail = email != null && email.isNotEmpty;
     final showHandle =
-        _profile.handle.trim().isNotEmpty && (!hasEmail || _profile.handle.trim().toLowerCase() != email.toLowerCase());
+        _profile.handle.trim().isNotEmpty &&
+        (!hasEmail ||
+            _profile.handle.trim().toLowerCase() != email.toLowerCase());
 
     if (!_loading && !_profile.isGoogleLinked) {
       return Scaffold(
@@ -146,14 +154,24 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   Expanded(
                     child: Text(
                       'Xin chào, ${_profile.displayName}!',
-                      style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w800),
+                      style: const TextStyle(
+                        fontSize: 30,
+                        fontWeight: FontWeight.w800,
+                      ),
                     ),
                   ),
                   // Settings/Debug screen removed to keep the app clean for release.
                 ],
               ),
               const SizedBox(height: 6),
-              const Text('Thông tin cá nhân', style: TextStyle(fontSize: 18, color: Color(0xFF2D1676), fontWeight: FontWeight.w700)),
+              const Text(
+                'Thông tin cá nhân',
+                style: TextStyle(
+                  fontSize: 18,
+                  color: Color(0xFF2D1676),
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
               const SizedBox(height: 18),
 
               // Profile header card (same language as Home header)
@@ -172,9 +190,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         shape: BoxShape.circle,
                         border: Border.all(color: green, width: 3),
                         image: DecorationImage(
-                          image: (_profile.photoUrl != null && _profile.photoUrl!.isNotEmpty)
+                          image:
+                              (_profile.photoUrl != null &&
+                                  _profile.photoUrl!.isNotEmpty)
                               ? NetworkImage(_profile.photoUrl!)
-                              : const AssetImage('assets/images/avatar.webp') as ImageProvider,
+                              : const AssetImage('assets/images/avatar.webp')
+                                    as ImageProvider,
                           fit: BoxFit.cover,
                         ),
                       ),
@@ -186,25 +207,36 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         children: [
                           Text(
                             _profile.displayName,
-                            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
+                            style: const TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w900,
+                            ),
                           ),
                           if (showHandle) ...[
                             const SizedBox(height: 2),
                             Text(
                               _profile.handle,
-                              style: const TextStyle(color: Colors.black54, fontWeight: FontWeight.w600),
+                              style: const TextStyle(
+                                color: Colors.black54,
+                                fontWeight: FontWeight.w600,
+                              ),
                             ),
                           ],
                           if (hasEmail) ...[
                             const SizedBox(height: 2),
                             Text(
                               email,
-                              style: const TextStyle(color: Colors.black54, fontWeight: FontWeight.w600),
+                              style: const TextStyle(
+                                color: Colors.black54,
+                                fontWeight: FontWeight.w600,
+                              ),
                             ),
                           ],
                           const SizedBox(height: 10),
                           Text(
-                            _loading ? 'Đang tải điểm xanh…' : 'Điểm xanh: $_points',
+                            _loading
+                                ? 'Đang tải điểm xanh…'
+                                : 'Điểm xanh: $_points',
                             style: const TextStyle(fontWeight: FontWeight.w800),
                           ),
                           const SizedBox(height: 10),
@@ -213,12 +245,21 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             child: OutlinedButton.icon(
                               onPressed: _googleActionLoading
                                   ? null
-                                  : (_profile.isGoogleLinked ? _logoutGoogle : _linkGoogle),
-                              icon: Icon(_profile.isGoogleLinked ? Icons.logout_rounded : Icons.login_rounded, size: 18),
+                                  : (_profile.isGoogleLinked
+                                        ? _logoutGoogle
+                                        : _linkGoogle),
+                              icon: Icon(
+                                _profile.isGoogleLinked
+                                    ? Icons.logout_rounded
+                                    : Icons.login_rounded,
+                                size: 18,
+                              ),
                               label: Text(
                                 _googleActionLoading
                                     ? 'Đang xử lý...'
-                                    : (_profile.isGoogleLinked ? 'Đăng xuất Google' : 'Đăng nhập Google'),
+                                    : (_profile.isGoogleLinked
+                                          ? 'Đăng xuất Google'
+                                          : 'Đăng nhập Google'),
                               ),
                             ),
                           ),
@@ -239,7 +280,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       bg: cardBg,
                       icon: Icons.local_fire_department_outlined,
                       title: 'Chuỗi ngày',
-                      value: _loading ? '…' : '${_streak} ngày',
+                      value: _loading ? '…' : '$_streak ngày',
                     ),
                   ),
                   const SizedBox(width: 14),
@@ -255,15 +296,44 @@ class _ProfileScreenState extends State<ProfileScreen> {
               ),
 
               const SizedBox(height: 18),
-              const Text('Lịch sử điểm', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900)),
+              Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'Lịch sử điểm',
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const PointsHistoryScreen(),
+                      ),
+                    ),
+                    child: const Text('Xem tất cả'),
+                  ),
+                ],
+              ),
               const SizedBox(height: 10),
 
               if (_loading)
-                const Center(child: Padding(padding: EdgeInsets.all(18), child: CircularProgressIndicator()))
+                const Center(
+                  child: Padding(
+                    padding: EdgeInsets.all(18),
+                    child: CircularProgressIndicator(),
+                  ),
+                )
               else if (_history.isEmpty)
                 Container(
                   padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(color: cardBg, borderRadius: BorderRadius.circular(18)),
+                  decoration: BoxDecoration(
+                    color: cardBg,
+                    borderRadius: BorderRadius.circular(18),
+                  ),
                   child: const Text(
                     'Chưa có lịch sử.\nHãy bấm “Xử lý” ở màn kết quả để hoàn thành các bước và nhận điểm.',
                     style: TextStyle(height: 1.35, color: Colors.black87),
@@ -271,14 +341,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 )
               else
                 Container(
-                  decoration: BoxDecoration(color: cardBg, borderRadius: BorderRadius.circular(18)),
+                  decoration: BoxDecoration(
+                    color: cardBg,
+                    borderRadius: BorderRadius.circular(18),
+                  ),
                   child: Column(
                     children: [
                       for (int i = 0; i < _history.length; i++) ...[
                         _HistoryRowLight(e: _history[i]),
                         if (i != _history.length - 1)
-                          Divider(height: 1, color: Colors.black.withOpacity(0.08)),
-                      ]
+                          Divider(
+                            height: 1,
+                            color: Colors.black.withValues(alpha: 0.08),
+                          ),
+                      ],
                     ],
                   ),
                 ),
@@ -294,10 +370,7 @@ class _GuestAccountLock extends StatelessWidget {
   final bool loading;
   final VoidCallback onLogin;
 
-  const _GuestAccountLock({
-    required this.loading,
-    required this.onLogin,
-  });
+  const _GuestAccountLock({required this.loading, required this.onLogin});
 
   @override
   Widget build(BuildContext context) {
@@ -315,7 +388,10 @@ class _GuestAccountLock extends StatelessWidget {
           Container(
             width: 52,
             height: 52,
-            decoration: BoxDecoration(color: green.withValues(alpha: 0.14), shape: BoxShape.circle),
+            decoration: BoxDecoration(
+              color: green.withValues(alpha: 0.14),
+              shape: BoxShape.circle,
+            ),
             child: const Icon(Icons.lock_person_rounded, color: green),
           ),
           const SizedBox(height: 14),
@@ -326,7 +402,11 @@ class _GuestAccountLock extends StatelessWidget {
           const SizedBox(height: 8),
           const Text(
             'Bạn vẫn có thể quét rác, xem hướng dẫn và bản đồ ở chế độ khách. Đăng nhập Google để đồng bộ hồ sơ, huy hiệu, nhiệm vụ, bảng xếp hạng và dữ liệu điểm thưởng.',
-            style: TextStyle(color: Color(0xFF4B5563), fontWeight: FontWeight.w700, height: 1.35),
+            style: TextStyle(
+              color: Color(0xFF4B5563),
+              fontWeight: FontWeight.w700,
+              height: 1.35,
+            ),
           ),
           const SizedBox(height: 16),
           SizedBox(
@@ -348,7 +428,12 @@ class _HomeStyleStatCard extends StatelessWidget {
   final IconData icon;
   final String title;
   final String value;
-  const _HomeStyleStatCard({required this.bg, required this.icon, required this.title, required this.value});
+  const _HomeStyleStatCard({
+    required this.bg,
+    required this.icon,
+    required this.title,
+    required this.value,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -377,7 +462,10 @@ class _HomeStyleStatCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 10),
-          Text(value, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900)),
+          Text(
+            value,
+            style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900),
+          ),
         ],
       ),
     );
@@ -391,7 +479,8 @@ class _HistoryRowLight extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final dt = e.at.toLocal();
-    final when = '${dt.day.toString().padLeft(2, '0')}/${dt.month.toString().padLeft(2, '0')} ${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
+    final when =
+        '${dt.day.toString().padLeft(2, '0')}/${dt.month.toString().padLeft(2, '0')} ${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
     // PointsEvent uses `title` and `points`.
     final sign = e.points >= 0 ? '+' : '';
 
@@ -403,9 +492,18 @@ class _HistoryRowLight extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(e.title, style: const TextStyle(fontWeight: FontWeight.w900)),
+                Text(
+                  e.title,
+                  style: const TextStyle(fontWeight: FontWeight.w900),
+                ),
                 const SizedBox(height: 2),
-                Text(when, style: const TextStyle(color: Colors.black54, fontWeight: FontWeight.w600)),
+                Text(
+                  when,
+                  style: const TextStyle(
+                    color: Colors.black54,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
               ],
             ),
           ),
@@ -415,44 +513,12 @@ class _HistoryRowLight extends StatelessWidget {
               borderRadius: BorderRadius.circular(999),
               color: const Color(0xFF2D1676).withValues(alpha: 0.18),
             ),
-            child: Text('$sign${e.points}', style: const TextStyle(fontWeight: FontWeight.w900)),
+            child: Text(
+              '$sign${e.points}',
+              style: const TextStyle(fontWeight: FontWeight.w900),
+            ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _HistoryRow extends StatelessWidget {
-  final PointsEvent e;
-  const _HistoryRow({required this.e});
-
-  String _format(DateTime d) {
-    final hh = d.hour.toString().padLeft(2, '0');
-    final mm = d.minute.toString().padLeft(2, '0');
-    final dd = d.day.toString().padLeft(2, '0');
-    final mo = d.month.toString().padLeft(2, '0');
-    return '$hh:$mm • $dd/$mo';
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    const green = Color(0xFF2D1676);
-    final sign = e.points >= 0 ? '+' : '';
-    return ListTile(
-      dense: true,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
-      leading: Container(
-        width: 38,
-        height: 38,
-        decoration: BoxDecoration(color: green.withOpacity(0.16), shape: BoxShape.circle),
-        child: Icon(e.points >= 0 ? Icons.add : Icons.remove, color: green),
-      ),
-      title: Text(e.title, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
-      subtitle: Text(_format(e.at), style: const TextStyle(color: Colors.white54)),
-      trailing: Text(
-        '$sign${e.points}',
-        style: const TextStyle(color: green, fontWeight: FontWeight.w900, fontSize: 16),
       ),
     );
   }

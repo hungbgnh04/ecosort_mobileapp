@@ -19,7 +19,8 @@ class AiWasteClassifierService {
 
   Future<String> classifyWaste({
     required Uint8List imageBytes,
-    required String criteriaText, // tóm tắt tiêu chí từ tài liệu hướng dẫn của bạn
+    required String
+    criteriaText, // tóm tắt tiêu chí từ tài liệu hướng dẫn của bạn
   }) async {
     final b64 = base64Encode(imageBytes);
     final url = Uri.parse("https://api.openai.com/v1/responses");
@@ -32,7 +33,8 @@ class AiWasteClassifierService {
           "content": [
             {
               "type": "text",
-              "text": """
+              "text":
+                  """
 Bạn là hệ thống phân loại rác. Hãy phân loại ảnh rác vào đúng 1 trong các nhãn sau:
 ${labels.join(", ")}.
 
@@ -40,14 +42,11 @@ Tiêu chí phân loại (bắt buộc tuân thủ):
 $criteriaText
 
 Chỉ trả về JSON đúng schema: {"label":"<one_of_labels>","reason":"<ngắn gọn>"}
-"""
+""",
             },
-            {
-              "type": "input_image",
-              "image_url": "data:image/jpeg;base64,$b64"
-            }
-          ]
-        }
+            {"type": "input_image", "image_url": "data:image/jpeg;base64,$b64"},
+          ],
+        },
       ],
       "response_format": {
         "type": "json_schema",
@@ -57,23 +56,25 @@ Chỉ trả về JSON đúng schema: {"label":"<one_of_labels>","reason":"<ngắ
             "type": "object",
             "properties": {
               "label": {"type": "string", "enum": labels},
-              "reason": {"type": "string"}
+              "reason": {"type": "string"},
             },
             "required": ["label", "reason"],
-            "additionalProperties": false
-          }
-        }
-      }
+            "additionalProperties": false,
+          },
+        },
+      },
     };
 
-    final resp = await http.post(
-      url,
-      headers: {
-        "Authorization": "Bearer $apiKey",
-        "Content-Type": "application/json",
-      },
-      body: jsonEncode(body),
-    ).timeout(_requestTimeout);
+    final resp = await http
+        .post(
+          url,
+          headers: {
+            "Authorization": "Bearer $apiKey",
+            "Content-Type": "application/json",
+          },
+          body: jsonEncode(body),
+        )
+        .timeout(_requestTimeout);
 
     if (resp.statusCode < 200 || resp.statusCode >= 300) {
       throw Exception("OpenAI error ${resp.statusCode}: ${resp.body}");

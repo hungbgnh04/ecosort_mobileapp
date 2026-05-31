@@ -34,7 +34,8 @@ class _GuideStepsModalState extends State<GuideStepsModal> {
   int? _serverGuideId;
 
   WasteGuide get _activeGuide => _serverGuide ?? widget.guide;
-  List<GuideStep> get _activeSteps => _activeGuide.steps.isEmpty ? widget.guide.steps : _activeGuide.steps;
+  List<GuideStep> get _activeSteps =>
+      _activeGuide.steps.isEmpty ? widget.guide.steps : _activeGuide.steps;
   bool get _usingServerGuide => _serverGuide != null && _serverGuideId != null;
   bool get _isLast => _activeSteps.isEmpty || _index == _activeSteps.length - 1;
 
@@ -46,7 +47,9 @@ class _GuideStepsModalState extends State<GuideStepsModal> {
 
   Future<void> _loadServerGuide() async {
     try {
-      final dto = await WasteGuideApiService.instance.getGuide(_keyForCategory(widget.guide.category));
+      final dto = await WasteGuideApiService.instance.getGuide(
+        _keyForCategory(widget.guide.category),
+      );
       if (dto.steps.isEmpty) {
         throw Exception('Server guide không có bước hướng dẫn.');
       }
@@ -59,8 +62,11 @@ class _GuideStepsModalState extends State<GuideStepsModal> {
           title: dto.title,
           summary: dto.summary ?? widget.guide.summary,
           includes: [
-            if (dto.recommendedBin != null && dto.recommendedBin!.isNotEmpty) dto.recommendedBin!,
-            dto.recyclable ? 'Có thể tái chế nếu sạch/khô đúng điều kiện' : 'Cần xử lý riêng theo hướng dẫn',
+            if (dto.recommendedBin != null && dto.recommendedBin!.isNotEmpty)
+              dto.recommendedBin!,
+            dto.recyclable
+                ? 'Có thể tái chế nếu sạch/khô đúng điều kiện'
+                : 'Cần xử lý riêng theo hướng dẫn',
           ],
           steps: dto.steps
               .map(
@@ -106,10 +112,16 @@ class _GuideStepsModalState extends State<GuideStepsModal> {
     if (_usingServerGuide) {
       setState(() => _completing = true);
       try {
-        final result = await WasteGuideApiService.instance.completeGuide(_serverGuideId!);
+        final result = await WasteGuideApiService.instance.completeGuide(
+          _serverGuideId!,
+        );
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Hoàn thành checklist server! +${result.earnedPoints} điểm - Tổng: ${result.totalPoints}')),
+          SnackBar(
+            content: Text(
+              'Hoàn thành checklist server! +${result.earnedPoints} điểm - Tổng: ${result.totalPoints}',
+            ),
+          ),
         );
         Navigator.of(context).pop();
         await Future.delayed(const Duration(milliseconds: 200));
@@ -123,7 +135,9 @@ class _GuideStepsModalState extends State<GuideStepsModal> {
             _completing = false;
           });
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Server chưa ghi điểm được, dùng chế độ local: $e')),
+            SnackBar(
+              content: Text('Server chưa ghi điểm được, dùng chế độ local: $e'),
+            ),
           );
         }
       }
@@ -192,7 +206,11 @@ class _GuideStepsModalState extends State<GuideStepsModal> {
       );
     }
 
-    Widget stepIcon({double size = 54, double iconSize = 31, double radius = 16}) {
+    Widget stepIcon({
+      double size = 54,
+      double iconSize = 31,
+      double radius = 16,
+    }) {
       return Container(
         width: size,
         height: size,
@@ -218,9 +236,7 @@ class _GuideStepsModalState extends State<GuideStepsModal> {
           borderRadius: BorderRadius.circular(22),
           border: Border.all(color: border),
         ),
-        child: Center(
-          child: stepIcon(size: 94, iconSize: 54, radius: 24),
-        ),
+        child: Center(child: stepIcon(size: 94, iconSize: 54, radius: 24)),
       );
     }
 
@@ -234,12 +250,17 @@ class _GuideStepsModalState extends State<GuideStepsModal> {
           decoration: BoxDecoration(
             color: const Color(0xFFFFC107).withValues(alpha: 0.14),
             borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: const Color(0xFFFFC107).withValues(alpha: 0.20)),
+            border: Border.all(
+              color: const Color(0xFFFFC107).withValues(alpha: 0.20),
+            ),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.stars_rounded, color: const Color(0xFFFFC107).withValues(alpha: 0.95)),
+              Icon(
+                Icons.stars_rounded,
+                color: const Color(0xFFFFC107).withValues(alpha: 0.95),
+              ),
               const SizedBox(width: 8),
               Text(
                 '+$_earned $label',
@@ -271,7 +292,8 @@ class _GuideStepsModalState extends State<GuideStepsModal> {
       }
       return _ServerStatusPill(
         icon: Icons.cloud_off_rounded,
-        text: 'Đang dùng guide local${_serverError == null ? '' : ' - server lỗi'}',
+        text:
+            'Đang dùng guide local${_serverError == null ? '' : ' - server lỗi'}',
         color: const Color(0xFFEF6C00),
       );
     }
@@ -319,7 +341,10 @@ class _GuideStepsModalState extends State<GuideStepsModal> {
           Center(
             child: Container(
               width: MediaQuery.of(context).size.width - 34,
-              constraints: BoxConstraints(maxWidth: 420, maxHeight: maxDialogHeight),
+              constraints: BoxConstraints(
+                maxWidth: 420,
+                maxHeight: maxDialogHeight,
+              ),
               decoration: BoxDecoration(
                 color: const Color(0xFFFCF8FF),
                 borderRadius: BorderRadius.circular(26),
@@ -342,12 +367,19 @@ class _GuideStepsModalState extends State<GuideStepsModal> {
                         Expanded(
                           child: Text(
                             guide.title,
-                            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: Colors.black),
+                            style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w900,
+                              color: Colors.black,
+                            ),
                           ),
                         ),
                         IconButton(
                           onPressed: () => Navigator.pop(context),
-                          icon: const Icon(Icons.close_rounded, color: Colors.black54),
+                          icon: const Icon(
+                            Icons.close_rounded,
+                            color: Colors.black54,
+                          ),
                         ),
                       ],
                     ),
@@ -377,14 +409,31 @@ class _GuideStepsModalState extends State<GuideStepsModal> {
                           backgroundColor: const Color(0xFF2D1676),
                           foregroundColor: Colors.white,
                           minimumSize: const Size.fromHeight(54),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                          textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                          textStyle: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w800,
+                          ),
                         ),
                         child: _completing
-                            ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                            ? const SizedBox(
+                                width: 20,
+                                height: 20,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.white,
+                                ),
+                              )
                             : Text(
-                                _isLast ? 'Kết thúc & Nhận điểm' : 'Bước kế tiếp',
-                                style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900),
+                                _isLast
+                                    ? 'Kết thúc & Nhận điểm'
+                                    : 'Bước kế tiếp',
+                                style: const TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w900,
+                                ),
                               ),
                       ),
                     ),
@@ -413,13 +462,23 @@ class _GuideErrorDialog extends StatelessWidget {
         child: Container(
           margin: const EdgeInsets.all(18),
           padding: const EdgeInsets.all(18),
-          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(22)),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(22),
+          ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.error_outline_rounded, color: Color(0xFFEF6C00), size: 42),
+              const Icon(
+                Icons.error_outline_rounded,
+                color: Color(0xFFEF6C00),
+                size: 42,
+              ),
               const SizedBox(height: 10),
-              const Text('Không mở được hướng dẫn', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 18)),
+              const Text(
+                'Không mở được hướng dẫn',
+                style: TextStyle(fontWeight: FontWeight.w900, fontSize: 18),
+              ),
               const SizedBox(height: 6),
               Text(message, textAlign: TextAlign.center),
               const SizedBox(height: 14),
@@ -437,7 +496,11 @@ class _ServerStatusPill extends StatelessWidget {
   final String text;
   final Color color;
 
-  const _ServerStatusPill({required this.icon, required this.text, required this.color});
+  const _ServerStatusPill({
+    required this.icon,
+    required this.text,
+    required this.color,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -456,7 +519,11 @@ class _ServerStatusPill extends StatelessWidget {
           Flexible(
             child: Text(
               text,
-              style: TextStyle(color: color, fontWeight: FontWeight.w900, fontSize: 12),
+              style: TextStyle(
+                color: color,
+                fontWeight: FontWeight.w900,
+                fontSize: 12,
+              ),
             ),
           ),
         ],
@@ -502,44 +569,44 @@ IconData? _iconFromName(String? name) {
 IconData _fallbackIcon(WasteCategory category, int index) {
   final icons = switch (category) {
     WasteCategory.hazardous => [
-        Icons.warning_amber_rounded,
-        Icons.block,
-        Icons.inventory_2_outlined,
-        Icons.label_outline,
-        Icons.shield_outlined,
-        Icons.location_on_outlined,
-      ],
+      Icons.warning_amber_rounded,
+      Icons.block,
+      Icons.inventory_2_outlined,
+      Icons.label_outline,
+      Icons.shield_outlined,
+      Icons.location_on_outlined,
+    ],
     WasteCategory.metal => [
-        Icons.search,
-        Icons.water_drop_outlined,
-        Icons.compress,
-        Icons.shield_outlined,
-        Icons.recycling,
-      ],
+      Icons.search,
+      Icons.water_drop_outlined,
+      Icons.compress,
+      Icons.shield_outlined,
+      Icons.recycling,
+    ],
     WasteCategory.organic => [
-        Icons.remove_circle_outline,
-        Icons.water_drop_outlined,
-        Icons.delete_outline,
-        Icons.compost,
-      ],
+      Icons.remove_circle_outline,
+      Icons.water_drop_outlined,
+      Icons.delete_outline,
+      Icons.compost,
+    ],
     WasteCategory.paperCarton => [
-        Icons.dry,
-        Icons.fact_check_outlined,
-        Icons.unfold_more,
-        Icons.recycling,
-      ],
+      Icons.dry,
+      Icons.fact_check_outlined,
+      Icons.unfold_more,
+      Icons.recycling,
+    ],
     WasteCategory.plastic => [
-        Icons.water_drop_outlined,
-        Icons.cleaning_services_outlined,
-        Icons.compress,
-        Icons.recycling,
-      ],
+      Icons.water_drop_outlined,
+      Icons.cleaning_services_outlined,
+      Icons.compress,
+      Icons.recycling,
+    ],
     WasteCategory.rubberTire => [
-        Icons.tire_repair_outlined,
-        Icons.water_drop_outlined,
-        Icons.inventory_2_outlined,
-        Icons.location_on_outlined,
-      ],
+      Icons.tire_repair_outlined,
+      Icons.water_drop_outlined,
+      Icons.inventory_2_outlined,
+      Icons.location_on_outlined,
+    ],
   };
   return icons[index % icons.length];
 }
@@ -547,44 +614,44 @@ IconData _fallbackIcon(WasteCategory category, int index) {
 Color _fallbackIconBg(WasteCategory category, int index) {
   final colors = switch (category) {
     WasteCategory.hazardous => [
-        const Color(0xFFFFE8E8),
-        const Color(0xFFFFF2DE),
-        const Color(0xFFF2F6F4),
-        const Color(0xFFFFF2DE),
-        const Color(0xFFEAF2FF),
-        const Color(0xFFF2EFFA),
-      ],
+      const Color(0xFFFFE8E8),
+      const Color(0xFFFFF2DE),
+      const Color(0xFFF2F6F4),
+      const Color(0xFFFFF2DE),
+      const Color(0xFFEAF2FF),
+      const Color(0xFFF2EFFA),
+    ],
     WasteCategory.metal => [
-        const Color(0xFFF2F6F4),
-        const Color(0xFFEAF2FF),
-        const Color(0xFFFFF2DE),
-        const Color(0xFFFFE8E8),
-        const Color(0xFFF2EFFA),
-      ],
+      const Color(0xFFF2F6F4),
+      const Color(0xFFEAF2FF),
+      const Color(0xFFFFF2DE),
+      const Color(0xFFFFE8E8),
+      const Color(0xFFF2EFFA),
+    ],
     WasteCategory.organic => [
-        const Color(0xFFE9F7EE),
-        const Color(0xFFEAF2FF),
-        const Color(0xFFFFF2DE),
-        const Color(0xFFF2EFFA),
-      ],
+      const Color(0xFFE9F7EE),
+      const Color(0xFFEAF2FF),
+      const Color(0xFFFFF2DE),
+      const Color(0xFFF2EFFA),
+    ],
     WasteCategory.paperCarton => [
-        const Color(0xFFF2EFFA),
-        const Color(0xFFF2F6F4),
-        const Color(0xFFFFF2DE),
-        const Color(0xFFEAF2FF),
-      ],
+      const Color(0xFFF2EFFA),
+      const Color(0xFFF2F6F4),
+      const Color(0xFFFFF2DE),
+      const Color(0xFFEAF2FF),
+    ],
     WasteCategory.plastic => [
-        const Color(0xFFEAF2FF),
-        const Color(0xFFF2F6F4),
-        const Color(0xFFFFF2DE),
-        const Color(0xFFF2EFFA),
-      ],
+      const Color(0xFFEAF2FF),
+      const Color(0xFFF2F6F4),
+      const Color(0xFFFFF2DE),
+      const Color(0xFFF2EFFA),
+    ],
     WasteCategory.rubberTire => [
-        const Color(0xFFF2F6F4),
-        const Color(0xFFEAF2FF),
-        const Color(0xFFFFF2DE),
-        const Color(0xFFF2EFFA),
-      ],
+      const Color(0xFFF2F6F4),
+      const Color(0xFFEAF2FF),
+      const Color(0xFFFFF2DE),
+      const Color(0xFFF2EFFA),
+    ],
   };
   return colors[index % colors.length];
 }

@@ -20,7 +20,9 @@ class CommunityApiService {
 
   Future<Map<String, String>> _headers() async {
     final profile = await UserProfileService.instance.getProfile();
-    if (!profile.isGoogleLinked || profile.email == null || profile.email!.isEmpty) {
+    if (!profile.isGoogleLinked ||
+        profile.email == null ||
+        profile.email!.isEmpty) {
       throw CommunityApiException('Bạn cần đăng nhập trước khi dùng hội nhóm.');
     }
     return {
@@ -31,19 +33,25 @@ class CommunityApiService {
 
   Future<UserDto> syncCurrentUser() async {
     final profile = await UserProfileService.instance.getProfile();
-    if (!profile.isGoogleLinked || profile.email == null || profile.email!.isEmpty) {
-      throw CommunityApiException('Bạn cần đăng nhập trước khi đồng bộ tài khoản.');
+    if (!profile.isGoogleLinked ||
+        profile.email == null ||
+        profile.email!.isEmpty) {
+      throw CommunityApiException(
+        'Bạn cần đăng nhập trước khi đồng bộ tài khoản.',
+      );
     }
-    final res = await http.post(
-      Uri.parse('$baseUrl/auth/sync'),
-      headers: {'Content-Type': 'application/json; charset=utf-8'},
-      body: jsonEncode({
-        'displayName': profile.displayName,
-        'email': profile.email,
-        'firebaseUid': profile.email,
-        'photoUrl': profile.photoUrl,
-      }),
-    ).timeout(_requestTimeout);
+    final res = await http
+        .post(
+          Uri.parse('$baseUrl/auth/sync'),
+          headers: {'Content-Type': 'application/json; charset=utf-8'},
+          body: jsonEncode({
+            'displayName': profile.displayName,
+            'email': profile.email,
+            'firebaseUid': profile.email,
+            'photoUrl': profile.photoUrl,
+          }),
+        )
+        .timeout(_requestTimeout);
     _handle(res);
     return UserDto.fromJson(jsonDecode(res.body) as Map<String, dynamic>);
   }
@@ -51,7 +59,9 @@ class CommunityApiService {
   Future<List<CommunityDto>> getCommunities() async {
     final res = await _get('/communities');
     final data = jsonDecode(res.body) as List<dynamic>;
-    return data.map((e) => CommunityDto.fromJson(e as Map<String, dynamic>)).toList();
+    return data
+        .map((e) => CommunityDto.fromJson(e as Map<String, dynamic>))
+        .toList();
   }
 
   Future<CommunityDto> createCommunity({
@@ -60,12 +70,17 @@ class CommunityApiService {
     String? category,
     String visibility = 'PUBLIC',
   }) async {
-    final res = await _post('/communities', body: {
-      'name': name.trim(),
-      if (description != null && description.trim().isNotEmpty) 'description': description.trim(),
-      if (category != null && category.trim().isNotEmpty) 'category': category.trim(),
-      'visibility': visibility,
-    });
+    final res = await _post(
+      '/communities',
+      body: {
+        'name': name.trim(),
+        if (description != null && description.trim().isNotEmpty)
+          'description': description.trim(),
+        if (category != null && category.trim().isNotEmpty)
+          'category': category.trim(),
+        'visibility': visibility,
+      },
+    );
     return CommunityDto.fromJson(jsonDecode(res.body) as Map<String, dynamic>);
   }
 
@@ -76,12 +91,15 @@ class CommunityApiService {
     String? category,
     String visibility = 'PUBLIC',
   }) async {
-    final res = await _put('/communities/$communityId', body: {
-      'name': name.trim(),
-      'description': description?.trim(),
-      'category': category?.trim(),
-      'visibility': visibility,
-    });
+    final res = await _put(
+      '/communities/$communityId',
+      body: {
+        'name': name.trim(),
+        'description': description?.trim(),
+        'category': category?.trim(),
+        'visibility': visibility,
+      },
+    );
     return CommunityDto.fromJson(jsonDecode(res.body) as Map<String, dynamic>);
   }
 
@@ -101,7 +119,9 @@ class CommunityApiService {
   Future<List<CommunityMemberDto>> getMembers(int communityId) async {
     final res = await _get('/communities/$communityId/members');
     final data = jsonDecode(res.body) as List<dynamic>;
-    return data.map((e) => CommunityMemberDto.fromJson(e as Map<String, dynamic>)).toList();
+    return data
+        .map((e) => CommunityMemberDto.fromJson(e as Map<String, dynamic>))
+        .toList();
   }
 
   Future<CommunityMemberDto> updateMemberRole({
@@ -109,40 +129,70 @@ class CommunityApiService {
     required int memberId,
     required String role,
   }) async {
-    final res = await _put('/communities/$communityId/members/$memberId/role', body: {'role': role});
-    return CommunityMemberDto.fromJson(jsonDecode(res.body) as Map<String, dynamic>);
+    final res = await _put(
+      '/communities/$communityId/members/$memberId/role',
+      body: {'role': role},
+    );
+    return CommunityMemberDto.fromJson(
+      jsonDecode(res.body) as Map<String, dynamic>,
+    );
   }
 
-  Future<void> removeMember({required int communityId, required int memberId}) async {
+  Future<void> removeMember({
+    required int communityId,
+    required int memberId,
+  }) async {
     await _delete('/communities/$communityId/members/$memberId');
   }
 
   Future<List<JoinRequestDto>> getJoinRequests(int communityId) async {
     final res = await _get('/communities/$communityId/join-requests');
     final data = jsonDecode(res.body) as List<dynamic>;
-    return data.map((e) => JoinRequestDto.fromJson(e as Map<String, dynamic>)).toList();
+    return data
+        .map((e) => JoinRequestDto.fromJson(e as Map<String, dynamic>))
+        .toList();
   }
 
-  Future<void> approveJoinRequest({required int communityId, required int requestId}) async {
+  Future<void> approveJoinRequest({
+    required int communityId,
+    required int requestId,
+  }) async {
     await _post('/communities/$communityId/join-requests/$requestId/approve');
   }
 
-  Future<void> rejectJoinRequest({required int communityId, required int requestId, String? reason}) async {
-    await _post('/communities/$communityId/join-requests/$requestId/reject', body: {'reason': reason});
+  Future<void> rejectJoinRequest({
+    required int communityId,
+    required int requestId,
+    String? reason,
+  }) async {
+    await _post(
+      '/communities/$communityId/join-requests/$requestId/reject',
+      body: {'reason': reason},
+    );
   }
 
-  Future<List<PostDto>> getPosts(int communityId, {int? page, int? size}) async {
+  Future<List<PostDto>> getPosts(
+    int communityId, {
+    int? page,
+    int? size,
+  }) async {
     final query = _pageQuery(page: page, size: size);
     final res = await _get('/communities/$communityId/posts$query');
     final decoded = jsonDecode(res.body);
-    final data = decoded is List ? decoded : (decoded['items'] ?? decoded['content'] ?? []) as List<dynamic>;
-    return data.map((e) => PostDto.fromJson(e as Map<String, dynamic>)).toList();
+    final data = decoded is List
+        ? decoded
+        : (decoded['items'] ?? decoded['content'] ?? []) as List<dynamic>;
+    return data
+        .map((e) => PostDto.fromJson(e as Map<String, dynamic>))
+        .toList();
   }
 
   Future<List<PostDto>> getPendingPosts(int communityId) async {
     final res = await _get('/communities/$communityId/posts/pending');
     final data = jsonDecode(res.body) as List<dynamic>;
-    return data.map((e) => PostDto.fromJson(e as Map<String, dynamic>)).toList();
+    return data
+        .map((e) => PostDto.fromJson(e as Map<String, dynamic>))
+        .toList();
   }
 
   Future<PostDto> createPost({
@@ -171,12 +221,15 @@ class CommunityApiService {
     required String content,
     List<String> tags = const [],
   }) async {
-    final res = await _put('/posts/$postId', body: {
-      if (type != null && type.isNotEmpty) 'type': type,
-      if (title != null && title.trim().isNotEmpty) 'title': title.trim(),
-      'content': content,
-      'tags': tags,
-    });
+    final res = await _put(
+      '/posts/$postId',
+      body: {
+        if (type != null && type.isNotEmpty) 'type': type,
+        if (title != null && title.trim().isNotEmpty) 'title': title.trim(),
+        'content': content,
+        'tags': tags,
+      },
+    );
     return PostDto.fromJson(jsonDecode(res.body) as Map<String, dynamic>);
   }
 
@@ -194,30 +247,59 @@ class CommunityApiService {
     return PostDto.fromJson(jsonDecode(res.body) as Map<String, dynamic>);
   }
 
-  Future<PostReactionDto> reactPost({required int postId, required String reactionType}) async {
-    final res = await _post('/posts/$postId/reactions', body: {'type': reactionType});
-    return PostReactionDto.fromJson(jsonDecode(res.body) as Map<String, dynamic>);
+  Future<PostReactionDto> reactPost({
+    required int postId,
+    required String reactionType,
+  }) async {
+    final res = await _post(
+      '/posts/$postId/reactions',
+      body: {'type': reactionType},
+    );
+    return PostReactionDto.fromJson(
+      jsonDecode(res.body) as Map<String, dynamic>,
+    );
   }
 
   Future<void> removePostReaction(int postId) async {
     await _delete('/posts/$postId/reactions/me');
   }
 
-  Future<ReportDto> reportPost({required int postId, required String reason, String? details}) async {
-    final res = await _post('/posts/$postId/reports', body: {'reason': reason, 'details': details});
+  Future<ReportDto> reportPost({
+    required int postId,
+    required String reason,
+    String? details,
+  }) async {
+    final res = await _post(
+      '/posts/$postId/reports',
+      body: {'reason': reason, 'details': details},
+    );
     return ReportDto.fromJson(jsonDecode(res.body) as Map<String, dynamic>);
   }
 
-  Future<List<CommentDto>> getComments(int postId, {int? page, int? size}) async {
+  Future<List<CommentDto>> getComments(
+    int postId, {
+    int? page,
+    int? size,
+  }) async {
     final query = _pageQuery(page: page, size: size);
     final res = await _get('/posts/$postId/comments$query');
     final decoded = jsonDecode(res.body);
-    final data = decoded is List ? decoded : (decoded['items'] ?? decoded['content'] ?? []) as List<dynamic>;
-    return data.map((e) => CommentDto.fromJson(e as Map<String, dynamic>)).toList();
+    final data = decoded is List
+        ? decoded
+        : (decoded['items'] ?? decoded['content'] ?? []) as List<dynamic>;
+    return data
+        .map((e) => CommentDto.fromJson(e as Map<String, dynamic>))
+        .toList();
   }
 
-  Future<CommentDto> addComment({required int postId, required String content}) async {
-    final res = await _post('/posts/$postId/comments', body: {'content': content});
+  Future<CommentDto> addComment({
+    required int postId,
+    required String content,
+  }) async {
+    final res = await _post(
+      '/posts/$postId/comments',
+      body: {'content': content},
+    );
     return CommentDto.fromJson(jsonDecode(res.body) as Map<String, dynamic>);
   }
 
@@ -225,17 +307,32 @@ class CommunityApiService {
     await _delete('/comments/$commentId');
   }
 
-  Future<ReportDto> reportComment({required int commentId, required String reason, String? details}) async {
-    final res = await _post('/comments/$commentId/reports', body: {'reason': reason, 'details': details});
+  Future<ReportDto> reportComment({
+    required int commentId,
+    required String reason,
+    String? details,
+  }) async {
+    final res = await _post(
+      '/comments/$commentId/reports',
+      body: {'reason': reason, 'details': details},
+    );
     return ReportDto.fromJson(jsonDecode(res.body) as Map<String, dynamic>);
   }
 
-  Future<List<EventDto>> getEvents(int communityId, {int? page, int? size}) async {
+  Future<List<EventDto>> getEvents(
+    int communityId, {
+    int? page,
+    int? size,
+  }) async {
     final query = _pageQuery(page: page, size: size);
     final res = await _get('/communities/$communityId/events$query');
     final decoded = jsonDecode(res.body);
-    final data = decoded is List ? decoded : (decoded['items'] ?? decoded['content'] ?? []) as List<dynamic>;
-    return data.map((e) => EventDto.fromJson(e as Map<String, dynamic>)).toList();
+    final data = decoded is List
+        ? decoded
+        : (decoded['items'] ?? decoded['content'] ?? []) as List<dynamic>;
+    return data
+        .map((e) => EventDto.fromJson(e as Map<String, dynamic>))
+        .toList();
   }
 
   Future<EventDto> createEvent({
@@ -247,14 +344,20 @@ class CommunityApiService {
     int? maxParticipants,
     int rewardPoints = 0,
   }) async {
-    final res = await _post('/communities/$communityId/events', body: {
-      'title': title.trim(),
-      if (description != null && description.trim().isNotEmpty) 'description': description.trim(),
-      if (location != null && location.trim().isNotEmpty) 'location': location.trim(),
-      'startTime': startTime.trim(),
-      if (maxParticipants != null && maxParticipants > 0) 'maxParticipants': maxParticipants,
-      'rewardPoints': rewardPoints,
-    });
+    final res = await _post(
+      '/communities/$communityId/events',
+      body: {
+        'title': title.trim(),
+        if (description != null && description.trim().isNotEmpty)
+          'description': description.trim(),
+        if (location != null && location.trim().isNotEmpty)
+          'location': location.trim(),
+        'startTime': startTime.trim(),
+        if (maxParticipants != null && maxParticipants > 0)
+          'maxParticipants': maxParticipants,
+        'rewardPoints': rewardPoints,
+      },
+    );
     return EventDto.fromJson(jsonDecode(res.body) as Map<String, dynamic>);
   }
 
@@ -268,15 +371,18 @@ class CommunityApiService {
     int rewardPoints = 0,
     String? status,
   }) async {
-    final res = await _put('/events/$eventId', body: {
-      'title': title.trim(),
-      'description': description?.trim(),
-      'location': location?.trim(),
-      'startTime': startTime.trim(),
-      'maxParticipants': maxParticipants,
-      'rewardPoints': rewardPoints,
-      if (status != null && status.isNotEmpty) 'status': status,
-    });
+    final res = await _put(
+      '/events/$eventId',
+      body: {
+        'title': title.trim(),
+        'description': description?.trim(),
+        'location': location?.trim(),
+        'startTime': startTime.trim(),
+        'maxParticipants': maxParticipants,
+        'rewardPoints': rewardPoints,
+        if (status != null && status.isNotEmpty) 'status': status,
+      },
+    );
     return EventDto.fromJson(jsonDecode(res.body) as Map<String, dynamic>);
   }
 
@@ -289,25 +395,53 @@ class CommunityApiService {
     return EventDto.fromJson(jsonDecode(res.body) as Map<String, dynamic>);
   }
 
-  Future<EventDto> confirmAttendance({required int eventId, required int participantId}) async {
-    final res = await _post('/events/$eventId/confirm-attendance', body: {'participantId': participantId});
+  Future<EventDto> confirmAttendance({
+    required int eventId,
+    required int participantId,
+  }) async {
+    final res = await _post(
+      '/events/$eventId/confirm-attendance',
+      body: {'participantId': participantId},
+    );
     return EventDto.fromJson(jsonDecode(res.body) as Map<String, dynamic>);
   }
 
-  Future<List<CommunityRankingDto>> getCommunityRanking(int communityId, {String range = 'all'}) async {
+  Future<List<EventParticipantDto>> getEventParticipants(int eventId) async {
+    final res = await _get('/events/$eventId/participants');
+    final data = jsonDecode(res.body) as List<dynamic>;
+    return data
+        .map((e) => EventParticipantDto.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+
+  Future<List<CommunityRankingDto>> getCommunityRanking(
+    int communityId, {
+    String range = 'all',
+  }) async {
     final res = await _get('/communities/$communityId/ranking?range=$range');
     final data = jsonDecode(res.body) as List<dynamic>;
-    return data.map((e) => CommunityRankingDto.fromJson(e as Map<String, dynamic>)).toList();
+    return data
+        .map((e) => CommunityRankingDto.fromJson(e as Map<String, dynamic>))
+        .toList();
   }
 
   Future<List<ReportDto>> getReports(int communityId) async {
     final res = await _get('/communities/$communityId/reports');
     final data = jsonDecode(res.body) as List<dynamic>;
-    return data.map((e) => ReportDto.fromJson(e as Map<String, dynamic>)).toList();
+    return data
+        .map((e) => ReportDto.fromJson(e as Map<String, dynamic>))
+        .toList();
   }
 
-  Future<void> resolveReport({required int reportId, required String action, String? note}) async {
-    await _post('/reports/$reportId/resolve', body: {'action': action, 'note': note});
+  Future<void> resolveReport({
+    required int reportId,
+    required String action,
+    String? note,
+  }) async {
+    await _post(
+      '/reports/$reportId/resolve',
+      body: {'action': action, 'note': note},
+    );
   }
 
   String _pageQuery({int? page, int? size}) {
@@ -319,30 +453,38 @@ class CommunityApiService {
   }
 
   Future<http.Response> _get(String path) async {
-    final res = await http.get(Uri.parse('$baseUrl$path'), headers: await _headers()).timeout(_requestTimeout);
+    final res = await http
+        .get(Uri.parse('$baseUrl$path'), headers: await _headers())
+        .timeout(_requestTimeout);
     return _handle(res);
   }
 
   Future<http.Response> _post(String path, {Map<String, dynamic>? body}) async {
-    final res = await http.post(
-      Uri.parse('$baseUrl$path'),
-      headers: await _headers(),
-      body: body == null ? null : jsonEncode(body),
-    ).timeout(_requestTimeout);
+    final res = await http
+        .post(
+          Uri.parse('$baseUrl$path'),
+          headers: await _headers(),
+          body: body == null ? null : jsonEncode(body),
+        )
+        .timeout(_requestTimeout);
     return _handle(res);
   }
 
   Future<http.Response> _put(String path, {Map<String, dynamic>? body}) async {
-    final res = await http.put(
-      Uri.parse('$baseUrl$path'),
-      headers: await _headers(),
-      body: body == null ? null : jsonEncode(body),
-    ).timeout(_requestTimeout);
+    final res = await http
+        .put(
+          Uri.parse('$baseUrl$path'),
+          headers: await _headers(),
+          body: body == null ? null : jsonEncode(body),
+        )
+        .timeout(_requestTimeout);
     return _handle(res);
   }
 
   Future<http.Response> _delete(String path) async {
-    final res = await http.delete(Uri.parse('$baseUrl$path'), headers: await _headers()).timeout(_requestTimeout);
+    final res = await http
+        .delete(Uri.parse('$baseUrl$path'), headers: await _headers())
+        .timeout(_requestTimeout);
     return _handle(res);
   }
 
@@ -350,7 +492,8 @@ class CommunityApiService {
     if (res.statusCode >= 200 && res.statusCode < 300) return res;
     try {
       final data = jsonDecode(res.body) as Map<String, dynamic>;
-      final message = (data['message'] ?? 'API error ${res.statusCode}').toString();
+      final message = (data['message'] ?? 'API error ${res.statusCode}')
+          .toString();
       throw CommunityApiException(message);
     } on CommunityApiException {
       rethrow;
@@ -381,7 +524,13 @@ class UserDto {
   final String? photoUrl;
   final int totalPoints;
 
-  const UserDto({required this.id, required this.displayName, required this.email, this.photoUrl, required this.totalPoints});
+  const UserDto({
+    required this.id,
+    required this.displayName,
+    required this.email,
+    this.photoUrl,
+    required this.totalPoints,
+  });
 
   factory UserDto.fromJson(Map<String, dynamic> json) {
     return UserDto(
@@ -404,9 +553,19 @@ class CommunityDto {
   final String? role;
   final int memberCount;
 
-  const CommunityDto({required this.id, required this.name, this.description, this.category, required this.visibility, required this.joined, this.role, required this.memberCount});
+  const CommunityDto({
+    required this.id,
+    required this.name,
+    this.description,
+    this.category,
+    required this.visibility,
+    required this.joined,
+    this.role,
+    required this.memberCount,
+  });
 
-  bool get canModerate => role == 'OWNER' || role == 'ADMIN' || role == 'MODERATOR';
+  bool get canModerate =>
+      role == 'OWNER' || role == 'ADMIN' || role == 'MODERATOR';
   bool get canManage => role == 'OWNER' || role == 'ADMIN';
   bool get isOwner => role == 'OWNER';
 
@@ -434,16 +593,29 @@ class CommunityMemberDto {
   final int contributionPoints;
   final String joinedAt;
 
-  const CommunityMemberDto({required this.id, required this.userId, required this.displayName, required this.email, this.photoUrl, required this.role, required this.contributionPoints, required this.joinedAt});
+  const CommunityMemberDto({
+    required this.id,
+    required this.userId,
+    required this.displayName,
+    required this.email,
+    this.photoUrl,
+    required this.role,
+    required this.contributionPoints,
+    required this.joinedAt,
+  });
 
-  factory CommunityMemberDto.fromJson(Map<String, dynamic> json) => CommunityMemberDto(
+  factory CommunityMemberDto.fromJson(Map<String, dynamic> json) =>
+      CommunityMemberDto(
         id: _toInt(json['id'] ?? json['memberId']),
         userId: _toInt(json['userId']),
-        displayName: (json['displayName'] ?? json['userName'] ?? 'Người dùng').toString(),
+        displayName: (json['displayName'] ?? json['userName'] ?? 'Người dùng')
+            .toString(),
         email: (json['email'] ?? '').toString(),
         photoUrl: json['photoUrl']?.toString(),
         role: (json['role'] ?? 'MEMBER').toString(),
-        contributionPoints: _toInt(json['contributionPoints'] ?? json['points']),
+        contributionPoints: _toInt(
+          json['contributionPoints'] ?? json['points'],
+        ),
         joinedAt: (json['joinedAt'] ?? '').toString(),
       );
 }
@@ -457,22 +629,32 @@ class JoinRequestDto {
   final String status;
   final String createdAt;
 
-  const JoinRequestDto({required this.id, required this.userId, required this.displayName, required this.email, this.message, required this.status, required this.createdAt});
+  const JoinRequestDto({
+    required this.id,
+    required this.userId,
+    required this.displayName,
+    required this.email,
+    this.message,
+    required this.status,
+    required this.createdAt,
+  });
 
   factory JoinRequestDto.fromJson(Map<String, dynamic> json) => JoinRequestDto(
-        id: _toInt(json['id']),
-        userId: _toInt(json['userId']),
-        displayName: (json['displayName'] ?? json['userName'] ?? 'Người dùng').toString(),
-        email: (json['email'] ?? '').toString(),
-        message: json['message']?.toString(),
-        status: (json['status'] ?? 'PENDING').toString(),
-        createdAt: (json['createdAt'] ?? '').toString(),
-      );
+    id: _toInt(json['id']),
+    userId: _toInt(json['userId']),
+    displayName: (json['displayName'] ?? json['userName'] ?? 'Người dùng')
+        .toString(),
+    email: (json['email'] ?? '').toString(),
+    message: json['message']?.toString(),
+    status: (json['status'] ?? 'PENDING').toString(),
+    createdAt: (json['createdAt'] ?? '').toString(),
+  );
 }
 
 class PostDto {
   final int id;
   final int communityId;
+  final int authorId;
   final String authorName;
   final String type;
   final String title;
@@ -484,20 +666,37 @@ class PostDto {
   final int commentCount;
   final String? myReaction;
 
-  const PostDto({required this.id, required this.communityId, required this.authorName, required this.type, required this.title, required this.content, required this.status, required this.createdAt, this.tags = const [], this.reactionCount = 0, this.commentCount = 0, this.myReaction});
+  const PostDto({
+    required this.id,
+    required this.communityId,
+    required this.authorId,
+    required this.authorName,
+    required this.type,
+    required this.title,
+    required this.content,
+    required this.status,
+    required this.createdAt,
+    this.tags = const [],
+    this.reactionCount = 0,
+    this.commentCount = 0,
+    this.myReaction,
+  });
 
   factory PostDto.fromJson(Map<String, dynamic> json) {
     final rawTags = json['tags'];
     return PostDto(
       id: _toInt(json['id']),
       communityId: _toInt(json['communityId']),
+      authorId: _toInt(json['authorId']),
       authorName: (json['authorName'] ?? '').toString(),
       type: (json['type'] ?? '').toString(),
       title: (json['title'] ?? '').toString(),
       content: (json['content'] ?? '').toString(),
       status: (json['status'] ?? '').toString(),
       createdAt: (json['createdAt'] ?? '').toString(),
-      tags: rawTags is List ? rawTags.map((e) => e.toString()).where((e) => e.isNotEmpty).toList() : const [],
+      tags: rawTags is List
+          ? rawTags.map((e) => e.toString()).where((e) => e.isNotEmpty).toList()
+          : const [],
       reactionCount: _toInt(json['reactionCount']),
       commentCount: _toInt(json['commentCount']),
       myReaction: json['myReaction']?.toString(),
@@ -510,9 +709,14 @@ class PostReactionDto {
   final String type;
   final int reactionCount;
 
-  const PostReactionDto({required this.postId, required this.type, required this.reactionCount});
+  const PostReactionDto({
+    required this.postId,
+    required this.type,
+    required this.reactionCount,
+  });
 
-  factory PostReactionDto.fromJson(Map<String, dynamic> json) => PostReactionDto(
+  factory PostReactionDto.fromJson(Map<String, dynamic> json) =>
+      PostReactionDto(
         postId: _toInt(json['postId']),
         type: (json['type'] ?? '').toString(),
         reactionCount: _toInt(json['reactionCount']),
@@ -522,16 +726,25 @@ class PostReactionDto {
 class CommentDto {
   final int id;
   final int postId;
+  final int authorId;
   final String authorName;
   final String content;
   final String createdAt;
 
-  const CommentDto({required this.id, required this.postId, required this.authorName, required this.content, required this.createdAt});
+  const CommentDto({
+    required this.id,
+    required this.postId,
+    required this.authorId,
+    required this.authorName,
+    required this.content,
+    required this.createdAt,
+  });
 
   factory CommentDto.fromJson(Map<String, dynamic> json) {
     return CommentDto(
       id: _toInt(json['id']),
       postId: _toInt(json['postId']),
+      authorId: _toInt(json['authorId']),
       authorName: (json['authorName'] ?? '').toString(),
       content: (json['content'] ?? '').toString(),
       createdAt: (json['createdAt'] ?? '').toString(),
@@ -552,9 +765,22 @@ class EventDto {
   final String? participantStatus;
   final int? participantId;
 
-  const EventDto({required this.id, required this.communityId, required this.title, this.description, this.location, required this.startTime, this.maxParticipants, required this.rewardPoints, required this.status, this.participantStatus, this.participantId});
+  const EventDto({
+    required this.id,
+    required this.communityId,
+    required this.title,
+    this.description,
+    this.location,
+    required this.startTime,
+    this.maxParticipants,
+    required this.rewardPoints,
+    required this.status,
+    this.participantStatus,
+    this.participantId,
+  });
 
-  bool get registered => participantStatus == 'REGISTERED' || participantStatus == 'ATTENDED';
+  bool get registered =>
+      participantStatus == 'REGISTERED' || participantStatus == 'ATTENDED';
   bool get attended => participantStatus == 'ATTENDED';
 
   factory EventDto.fromJson(Map<String, dynamic> json) {
@@ -565,11 +791,15 @@ class EventDto {
       description: json['description']?.toString(),
       location: json['location']?.toString(),
       startTime: (json['startTime'] ?? '').toString(),
-      maxParticipants: json['maxParticipants'] == null ? null : _toInt(json['maxParticipants']),
+      maxParticipants: json['maxParticipants'] == null
+          ? null
+          : _toInt(json['maxParticipants']),
       rewardPoints: _toInt(json['rewardPoints']),
       status: (json['status'] ?? '').toString(),
       participantStatus: json['participantStatus']?.toString(),
-      participantId: json['participantId'] == null ? null : _toInt(json['participantId']),
+      participantId: json['participantId'] == null
+          ? null
+          : _toInt(json['participantId']),
     );
   }
 }
@@ -581,14 +811,46 @@ class CommunityRankingDto {
   final int points;
   final int rank;
 
-  const CommunityRankingDto({required this.userId, required this.displayName, this.photoUrl, required this.points, required this.rank});
+  const CommunityRankingDto({
+    required this.userId,
+    required this.displayName,
+    this.photoUrl,
+    required this.points,
+    required this.rank,
+  });
 
-  factory CommunityRankingDto.fromJson(Map<String, dynamic> json) => CommunityRankingDto(
+  factory CommunityRankingDto.fromJson(Map<String, dynamic> json) =>
+      CommunityRankingDto(
         userId: _toInt(json['userId']),
         displayName: (json['displayName'] ?? 'Người dùng').toString(),
         photoUrl: json['photoUrl']?.toString(),
         points: _toInt(json['points'] ?? json['totalPoints']),
         rank: _toInt(json['rank']),
+      );
+}
+
+class EventParticipantDto {
+  final int id;
+  final int userId;
+  final String displayName;
+  final String email;
+  final String status;
+
+  const EventParticipantDto({
+    required this.id,
+    required this.userId,
+    required this.displayName,
+    required this.email,
+    required this.status,
+  });
+
+  factory EventParticipantDto.fromJson(Map<String, dynamic> json) =>
+      EventParticipantDto(
+        id: _toInt(json['id']),
+        userId: _toInt(json['userId']),
+        displayName: (json['displayName'] ?? 'NgÆ°á»i dÃ¹ng').toString(),
+        email: (json['email'] ?? '').toString(),
+        status: (json['status'] ?? 'REGISTERED').toString(),
       );
 }
 
@@ -602,16 +864,25 @@ class ReportDto {
   final String reporterName;
   final String createdAt;
 
-  const ReportDto({required this.id, required this.targetType, required this.targetId, required this.reason, this.details, required this.status, required this.reporterName, required this.createdAt});
+  const ReportDto({
+    required this.id,
+    required this.targetType,
+    required this.targetId,
+    required this.reason,
+    this.details,
+    required this.status,
+    required this.reporterName,
+    required this.createdAt,
+  });
 
   factory ReportDto.fromJson(Map<String, dynamic> json) => ReportDto(
-        id: _toInt(json['id']),
-        targetType: (json['targetType'] ?? '').toString(),
-        targetId: _toInt(json['targetId']),
-        reason: (json['reason'] ?? '').toString(),
-        details: json['details']?.toString(),
-        status: (json['status'] ?? 'PENDING').toString(),
-        reporterName: (json['reporterName'] ?? 'Người dùng').toString(),
-        createdAt: (json['createdAt'] ?? '').toString(),
-      );
+    id: _toInt(json['id']),
+    targetType: (json['targetType'] ?? '').toString(),
+    targetId: _toInt(json['targetId']),
+    reason: (json['reason'] ?? '').toString(),
+    details: json['details']?.toString(),
+    status: (json['status'] ?? 'PENDING').toString(),
+    reporterName: (json['reporterName'] ?? 'Người dùng').toString(),
+    createdAt: (json['createdAt'] ?? '').toString(),
+  );
 }

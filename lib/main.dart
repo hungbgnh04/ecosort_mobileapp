@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
 
+import 'config/app_theme.dart';
 import 'screens/root_shell.dart';
 import 'screens/startup_screen.dart';
 
@@ -19,48 +20,10 @@ class EcoSortApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const green = Color(0xFF2D1676);
-    const bg = Color(0xFFFAFAFC);
-
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       title: 'ECOMeSort',
-      theme: ThemeData(
-        useMaterial3: true,
-        scaffoldBackgroundColor: bg,
-        colorScheme: ColorScheme.fromSeed(seedColor: green),
-        appBarTheme: const AppBarTheme(
-          backgroundColor: green,
-          elevation: 0,
-          centerTitle: true,
-          foregroundColor: Colors.white,
-          titleTextStyle: TextStyle(
-            fontSize: 18,
-            fontWeight: FontWeight.w700,
-            color: Colors.white,
-          ),
-        ),
-        navigationBarTheme: NavigationBarThemeData(
-          backgroundColor: const Color(0xFFF8F6FD),
-          indicatorColor: green.withOpacity(0.16),
-          iconTheme: WidgetStateProperty.resolveWith((states) {
-            return IconThemeData(
-              color: states.contains(WidgetState.selected)
-                  ? green
-                  : const Color(0xFFB4B1BA),
-            );
-          }),
-          labelTextStyle: WidgetStateProperty.resolveWith((states) {
-            return TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w800,
-              color: states.contains(WidgetState.selected)
-                  ? green
-                  : const Color(0xFFB4B1BA),
-            );
-          }),
-        ),
-      ),
+      theme: EcoTheme.light,
       home: const StartupScreen(next: RootShell()),
     );
   }

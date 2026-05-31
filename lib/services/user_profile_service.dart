@@ -80,13 +80,16 @@ class UserProfileService {
     try {
       final googleUser = GoogleAccountService.instance.currentUser.value;
       if (googleUser != null) {
-        await FirebaseFirestore.instance.collection('users').doc(googleUser.id).set({
-          'displayName': displayName,
-          'email': email,
-          'photoUrl': photoUrl,
-          'updatedAt': FieldValue.serverTimestamp(),
-          'createdAt': FieldValue.serverTimestamp(),
-        }, SetOptions(merge: true));
+        await FirebaseFirestore.instance
+            .collection('users')
+            .doc(googleUser.id)
+            .set({
+              'displayName': displayName,
+              'email': email,
+              'photoUrl': photoUrl,
+              'updatedAt': FieldValue.serverTimestamp(),
+              'createdAt': FieldValue.serverTimestamp(),
+            }, SetOptions(merge: true));
       }
     } catch (_) {
       // ignore to keep local profile flow stable

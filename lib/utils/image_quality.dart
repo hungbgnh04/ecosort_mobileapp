@@ -53,11 +53,7 @@ double blurScoreFromImageBytes(Uint8List bytes) {
   final gray = img.grayscale(small);
 
   // 3x3 Laplacian kernel
-  const k = <double>[
-    0,  1, 0,
-    1, -4, 1,
-    0,  1, 0,
-  ];
+  const k = <double>[0, 1, 0, 1, -4, 1, 0, 1, 0];
 
   double sum = 0;
   double sumSq = 0;
