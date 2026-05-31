@@ -19,8 +19,7 @@ class AiWasteClassifierService {
 
   Future<String> classifyWaste({
     required Uint8List imageBytes,
-    required String
-    criteriaText, // tóm tắt tiêu chí từ tài liệu hướng dẫn của bạn
+    required String criteriaText, // tóm tắt tiêu chí từ tài liệu hướng dẫn của bạn
   }) async {
     final b64 = base64Encode(imageBytes);
     final url = Uri.parse("https://api.openai.com/v1/responses");
@@ -33,8 +32,7 @@ class AiWasteClassifierService {
           "content": [
             {
               "type": "text",
-              "text":
-                  """
+              "text": """
 Bạn là hệ thống phân loại rác. Hãy phân loại ảnh rác vào đúng 1 trong các nhãn sau:
 ${labels.join(", ")}.
 
@@ -80,13 +78,60 @@ Chỉ trả về JSON đúng schema: {"label":"<one_of_labels>","reason":"<ngắ
       throw Exception("OpenAI error ${resp.statusCode}: ${resp.body}");
     }
 
-    final j = jsonDecode(resp.body);
+    final decoded = jsonDecode(resp.body);
+    if (decoded is! Map<String, dynamic>) {
+      throw Exception("OpenAI response is not a JSON object.");
+    }
 
-    // Responses API: text output nằm trong output_text (tùy model/format)
-    // để đơn giản: parse tất cả text segments và decode JSON.
-    final outputText = (j["output_text"] ?? "").toString();
-    final out = jsonDecode(outputText) as Map<String, dynamic>;
+    final outputText = _extractOutputText(decoded);
+    final out = _decodeClassifierJson(outputText);
+    final label = (out["label"] ?? "").toString();
+    if (!labels.contains(label)) {
+      throw Exception("Invalid waste label from AI: $label");
+    }
+    return label;
+  }
 
-    return out["label"] as String;
+  String _extractOutputText(Map<String, dynamic> response) {
+    final direct = response["output_text"]?.toString().trim();
+    if (direct != null && direct.isNotEmpty) return direct;
+
+    final output = response["output"];
+    if (output is List) {
+      final buffer = StringBuffer();
+      for (final item in output) {
+        if (item is! Map<String, dynamic>) continue;
+        final content = item["content"];
+        if (content is! List) continue;
+        for (final part in content) {
+          if (part is! Map<String, dynamic>) continue;
+          final text = part["text"] ?? part["output_text"];
+          if (text != null) buffer.write(text.toString());
+        }
+      }
+      final merged = buffer.toString().trim();
+      if (merged.isNotEmpty) return merged;
+    }
+
+    throw Exception("OpenAI response does not contain text output.");
+  }
+
+  Map<String, dynamic> _decodeClassifierJson(String outputText) {
+    try {
+      final decoded = jsonDecode(outputText);
+      if (decoded is Map<String, dynamic>) return decoded;
+    } catch (_) {
+      // Some models may wrap JSON in extra text. Fallback to the first JSON object.
+    }
+
+    final start = outputText.indexOf('{');
+    final end = outputText.lastIndexOf('}');
+    if (start >= 0 && end > start) {
+      final candidate = outputText.substring(start, end + 1);
+      final decoded = jsonDecode(candidate);
+      if (decoded is Map<String, dynamic>) return decoded;
+    }
+
+    throw Exception("Cannot parse classifier JSON from AI output.");
   }
 }
