@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../services/community_api_service.dart';
+import '../utils/user_facing_error.dart';
 
 const _primary = Color(0xFF2D1676);
 const _border = Color(0xFFE7E1F4);
@@ -60,7 +61,7 @@ class _CommunityAdminScreenState extends State<CommunityAdminScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString();
+        _error = userFacingError(e);
         _loading = false;
       });
     }
@@ -78,7 +79,7 @@ class _CommunityAdminScreenState extends State<CommunityAdminScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text(e.toString())));
+      ).showSnackBar(SnackBar(content: Text(userFacingError(e))));
     }
   }
 

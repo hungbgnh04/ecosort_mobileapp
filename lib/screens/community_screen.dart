@@ -2,13 +2,21 @@ import 'package:flutter/material.dart';
 
 import '../services/community_api_service.dart';
 import '../services/user_profile_service.dart';
+import '../utils/user_facing_error.dart';
 import 'community_admin_screen.dart';
 import 'login_screen.dart';
 
 enum _CommunityTab { posts, events, overview, moderation }
 
 class CommunityScreen extends StatefulWidget {
-  const CommunityScreen({super.key});
+  final int? initialCommunityId;
+  final bool detailOnly;
+
+  const CommunityScreen({
+    super.key,
+    this.initialCommunityId,
+    this.detailOnly = false,
+  });
 
   @override
   State<CommunityScreen> createState() => _CommunityScreenState();
@@ -38,7 +46,6 @@ class _CommunityScreenState extends State<CommunityScreen> {
   UserDto? _currentUser;
   CommunityDto? _selected;
   Future<void>? _loadFuture;
-  int? _loadingCommunityId;
   _CommunityTab _tab = _CommunityTab.posts;
 
   @override
@@ -49,7 +56,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
 
   CommunityDto? _pickSelectedCommunity(List<CommunityDto> communities) {
     if (communities.isEmpty) return null;
-    final currentId = _selected?.id;
+    final currentId = _selected?.id ?? widget.initialCommunityId;
     if (currentId == null) return communities.first;
     for (final community in communities) {
       if (community.id == currentId) return community;
@@ -142,54 +149,35 @@ class _CommunityScreenState extends State<CommunityScreen> {
       });
     } catch (e) {
       if (!mounted) return;
-      setState(() => _error = e.toString());
+      setState(() => _error = userFacingError(e));
     } finally {
       if (mounted) setState(() => _loading = false);
     }
   }
 
-  Future<void> _selectCommunity(CommunityDto community) async {
-    if (_loading || _actionLoading) return;
-    if (_selected?.id == community.id || _loadingCommunityId == community.id) {
-      return;
-    }
-    _loadingCommunityId = community.id;
-    setState(() {
-      _selected = community;
-      _posts = const [];
-      _events = const [];
-      _pendingPosts = const [];
-      _error = null;
-      _tab = _CommunityTab.posts;
-    });
-    try {
-      await _loadSelectedCommunityData(community);
-    } finally {
-      if (_loadingCommunityId == community.id) _loadingCommunityId = null;
-    }
+  Future<void> _openCommunityDetail(CommunityDto community) async {
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(
+        builder: (_) =>
+            CommunityScreen(initialCommunityId: community.id, detailOnly: true),
+      ),
+    );
+    if (mounted) await _load();
   }
 
-  Future<void> _loadSelectedCommunityData(CommunityDto community) async {
-    if (!community.joined) return;
-    try {
-      final results = await Future.wait<dynamic>([
-        _api.getPosts(community.id),
-        _api.getEvents(community.id),
-        if (community.canModerate)
-          _api.getPendingPosts(community.id)
-        else
-          Future.value(<PostDto>[]),
-      ]);
-      if (!mounted || _selected?.id != community.id) return;
-      setState(() {
-        _posts = results[0] as List<PostDto>;
-        _events = results[1] as List<EventDto>;
-        _pendingPosts = results[2] as List<PostDto>;
-      });
-    } catch (e) {
-      if (!mounted || _selected?.id != community.id) return;
-      setState(() => _error = e.toString());
-    }
+  Future<void> _openMembers(CommunityDto community) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (_) => _CommunityMembersSheet(
+        community: community,
+        loadMembers: () => community.joined
+            ? _api.getMembers(community.id)
+            : _api.getAdmins(community.id),
+      ),
+    );
   }
 
   Future<void> _runAction(Future<void> Function() action) async {
@@ -202,7 +190,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text(e.toString())));
+      ).showSnackBar(SnackBar(content: Text(userFacingError(e))));
     } finally {
       if (mounted) setState(() => _actionLoading = false);
     }
@@ -537,7 +525,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
     try {
       comments = await _api.getComments(post.id);
     } catch (e) {
-      error = e.toString();
+      error = userFacingError(e);
     }
 
     if (!mounted) return;
@@ -688,9 +676,9 @@ class _CommunityScreenState extends State<CommunityScreen> {
                           );
                         } catch (e) {
                           if (!ctx.mounted) return;
-                          ScaffoldMessenger.of(
-                            ctx,
-                          ).showSnackBar(SnackBar(content: Text(e.toString())));
+                          ScaffoldMessenger.of(ctx).showSnackBar(
+                            SnackBar(content: Text(userFacingError(e))),
+                          );
                         }
                       },
                       icon: const Icon(Icons.send_rounded),
@@ -860,7 +848,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text(e.toString())));
+      ).showSnackBar(SnackBar(content: Text(userFacingError(e))));
     }
   }
 
@@ -876,16 +864,18 @@ class _CommunityScreenState extends State<CommunityScreen> {
         foregroundColor: _primaryDark,
         elevation: 0,
         centerTitle: true,
-        leading: Navigator.of(context).canPop()
+        leading: widget.detailOnly || Navigator.of(context).canPop()
             ? IconButton(
                 onPressed: () => Navigator.pop(context),
                 icon: const Icon(Icons.arrow_back_rounded),
               )
             : const Icon(Icons.eco_rounded),
-        title: const Text(
-          'ECOMeSort',
+        title: Text(
+          widget.detailOnly
+              ? selected?.name ?? 'Chi tiết hội nhóm'
+              : 'ECOMeSort',
           style: TextStyle(
-            fontSize: 24,
+            fontSize: widget.detailOnly ? 18 : 24,
             fontWeight: FontWeight.w900,
             color: _primaryDark,
           ),
@@ -923,62 +913,73 @@ class _CommunityScreenState extends State<CommunityScreen> {
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.fromLTRB(16, 18, 16, 96),
           children: [
-            _HeroPanel(loggedIn: _loggedIn),
-            const SizedBox(height: 20),
+            if (!widget.detailOnly) ...[
+              _HeroPanel(loggedIn: _loggedIn),
+              const SizedBox(height: 20),
+            ],
             if (!_loggedIn) _LoginRequiredCard(onLogin: _openLogin),
             if (_error != null) ...[
               const SizedBox(height: 12),
               _ErrorCard(message: _error!, onRetry: _load),
             ],
-            const SizedBox(height: 18),
-            _SectionHeader(
-              title: 'Chọn hội nhóm',
-              trailing: _loading
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : _loggedIn
-                  ? IconButton(
-                      onPressed: _actionLoading ? null : _openCreateCommunity,
-                      icon: const Icon(Icons.add_circle_outline_rounded),
-                    )
-                  : null,
-            ),
-            const SizedBox(height: 12),
-            if (_loggedIn && _communities.isEmpty && !_loading)
-              const _EmptyState(
-                icon: Icons.groups_2_outlined,
-                title: 'Chưa có hội nhóm',
-                message: 'Hãy kiểm tra seed data trong SQL Server.',
-              )
-            else if (_communities.isNotEmpty)
-              SizedBox(
-                height: 116,
-                child: ListView.separated(
-                  scrollDirection: Axis.horizontal,
-                  itemCount: _communities.length,
-                  separatorBuilder: (_, _) => const SizedBox(width: 12),
-                  itemBuilder: (_, i) => _CommunityChoiceCard(
-                    community: _communities[i],
-                    selected: _communities[i].id == selected?.id,
-                    onTap: () => _selectCommunity(_communities[i]),
+            if (!widget.detailOnly) ...[
+              const SizedBox(height: 18),
+              _SectionHeader(
+                title: 'Chọn hội nhóm',
+                trailing: _loading
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : _loggedIn
+                    ? IconButton(
+                        onPressed: _actionLoading ? null : _openCreateCommunity,
+                        icon: const Icon(Icons.add_circle_outline_rounded),
+                      )
+                    : null,
+              ),
+              const SizedBox(height: 12),
+              if (_loggedIn && _communities.isEmpty && !_loading)
+                const _EmptyState(
+                  icon: Icons.groups_2_outlined,
+                  title: 'Chưa có hội nhóm',
+                  message: 'Hãy kiểm tra seed data trong SQL Server.',
+                )
+              else if (_communities.isNotEmpty)
+                SizedBox(
+                  height: 116,
+                  child: ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    itemCount: _communities.length,
+                    separatorBuilder: (_, _) => const SizedBox(width: 12),
+                    itemBuilder: (_, i) => _CommunityChoiceCard(
+                      community: _communities[i],
+                      selected: _communities[i].id == selected?.id,
+                      onTap: () => _openCommunityDetail(_communities[i]),
+                    ),
                   ),
                 ),
-              ),
-            const SizedBox(height: 18),
+              const SizedBox(height: 18),
+            ],
             if (selected == null && _loggedIn)
-              const _EmptyState(
-                icon: Icons.touch_app_rounded,
-                title: 'Chọn hội nhóm',
-                message: 'Chọn một hội nhóm để xem bài viết và sự kiện.',
+              _EmptyState(
+                icon: widget.detailOnly
+                    ? Icons.groups_2_outlined
+                    : Icons.touch_app_rounded,
+                title: widget.detailOnly
+                    ? 'Không tìm thấy hội nhóm'
+                    : 'Chọn hội nhóm',
+                message: widget.detailOnly
+                    ? 'Hội nhóm này có thể đã bị xóa hoặc bạn không còn quyền truy cập.'
+                    : 'Chọn một hội nhóm để xem bài viết và sự kiện.',
               )
             else if (selected != null) ...[
               _GroupDashboard(
                 community: selected,
                 busy: _loading || _actionLoading,
                 onJoinLeave: _joinOrLeave,
+                onMembers: () => _openMembers(selected),
                 onPost: selected.joined ? _openCreatePost : null,
                 onManage: selected.canModerate ? _openAdmin : null,
                 onEdit: selected.canManage ? _editCommunity : null,
@@ -1156,7 +1157,7 @@ class _ErrorCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Text(
-            'Không tải được dữ liệu server',
+            'Chưa thể kết nối hội nhóm',
             style: TextStyle(
               fontWeight: FontWeight.w900,
               color: Color(0xFFB42318),
@@ -1330,6 +1331,7 @@ class _GroupDashboard extends StatelessWidget {
   final CommunityDto community;
   final bool busy;
   final VoidCallback onJoinLeave;
+  final VoidCallback onMembers;
   final VoidCallback? onPost;
   final VoidCallback? onManage;
   final VoidCallback? onEdit;
@@ -1338,6 +1340,7 @@ class _GroupDashboard extends StatelessWidget {
     required this.community,
     required this.busy,
     required this.onJoinLeave,
+    required this.onMembers,
     required this.onPost,
     required this.onManage,
     required this.onEdit,
@@ -1409,22 +1412,36 @@ class _GroupDashboard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 16),
-          Row(
-            children: [
-              const Icon(
-                Icons.group_outlined,
-                size: 20,
-                color: _CommunityScreenState._muted,
+          InkWell(
+            onTap: onMembers,
+            borderRadius: BorderRadius.circular(12),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.group_outlined,
+                    size: 20,
+                    color: _CommunityScreenState._muted,
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    community.joined
+                        ? '${community.memberCount} thành viên • Xem danh sách'
+                        : '${community.memberCount} thành viên • Xem quản trị viên',
+                    style: const TextStyle(
+                      color: _CommunityScreenState._primary,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  const Icon(
+                    Icons.chevron_right_rounded,
+                    color: _CommunityScreenState._primary,
+                  ),
+                ],
               ),
-              const SizedBox(width: 8),
-              Text(
-                '${community.memberCount} thành viên',
-                style: const TextStyle(
-                  color: _CommunityScreenState._muted,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-            ],
+            ),
           ),
           const SizedBox(height: 20),
           Row(
@@ -1466,6 +1483,173 @@ class _GroupDashboard extends StatelessWidget {
               ],
             ],
           ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CommunityMembersSheet extends StatefulWidget {
+  final CommunityDto community;
+  final Future<List<CommunityMemberDto>> Function() loadMembers;
+
+  const _CommunityMembersSheet({
+    required this.community,
+    required this.loadMembers,
+  });
+
+  @override
+  State<_CommunityMembersSheet> createState() => _CommunityMembersSheetState();
+}
+
+class _CommunityMembersSheetState extends State<_CommunityMembersSheet> {
+  List<CommunityMemberDto> _members = const [];
+  bool _loading = true;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final members = await widget.loadMembers();
+      if (!mounted) return;
+      setState(() {
+        _members = members;
+        _loading = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _error = userFacingError(error);
+        _loading = false;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final adminsOnly = !widget.community.joined;
+    return SizedBox(
+      height: MediaQuery.of(context).size.height * 0.72,
+      child: Column(
+        children: [
+          ListTile(
+            contentPadding: const EdgeInsets.symmetric(horizontal: 18),
+            title: Text(
+              adminsOnly ? 'Quản trị viên hội nhóm' : 'Thành viên hội nhóm',
+              style: const TextStyle(
+                color: _CommunityScreenState._ink,
+                fontSize: 20,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+            subtitle: Text(
+              adminsOnly
+                  ? 'Bạn có thể xem quản trị viên trước khi tham gia.'
+                  : '${widget.community.memberCount} thành viên',
+            ),
+            trailing: IconButton(
+              onPressed: () => Navigator.pop(context),
+              icon: const Icon(Icons.close_rounded),
+            ),
+          ),
+          const Divider(height: 1),
+          Expanded(
+            child: _loading
+                ? const Center(child: CircularProgressIndicator())
+                : _error != null
+                ? _ErrorCard(message: _error!, onRetry: _load)
+                : _members.isEmpty
+                ? _EmptyState(
+                    icon: Icons.group_off_outlined,
+                    title: adminsOnly
+                        ? 'Chưa có quản trị viên'
+                        : 'Chưa có thành viên',
+                    message: adminsOnly
+                        ? 'Hội nhóm chưa công khai thông tin quản trị viên.'
+                        : 'Danh sách thành viên hiện đang trống.',
+                  )
+                : ListView.separated(
+                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
+                    itemCount: _members.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 10),
+                    itemBuilder: (_, index) =>
+                        _CommunityMemberTile(member: _members[index]),
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CommunityMemberTile extends StatelessWidget {
+  final CommunityMemberDto member;
+
+  const _CommunityMemberTile({required this.member});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: _CommunityScreenState._border),
+      ),
+      child: Row(
+        children: [
+          CircleAvatar(
+            radius: 22,
+            backgroundColor: const Color(0xFFE6DEFF),
+            foregroundImage:
+                member.photoUrl != null && member.photoUrl!.isNotEmpty
+                ? NetworkImage(member.photoUrl!)
+                : null,
+            child: member.photoUrl == null || member.photoUrl!.isEmpty
+                ? Text(
+                    member.displayName.isEmpty
+                        ? '?'
+                        : member.displayName[0].toUpperCase(),
+                    style: const TextStyle(fontWeight: FontWeight.w900),
+                  )
+                : null,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  member.displayName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: _CommunityScreenState._ink,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  '${member.contributionPoints} điểm xanh',
+                  style: const TextStyle(
+                    color: _CommunityScreenState._muted,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          _RoleBadge(role: member.role),
         ],
       ),
     );

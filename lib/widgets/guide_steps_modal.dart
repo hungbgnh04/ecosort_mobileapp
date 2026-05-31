@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../data/waste_guides.dart';
-import '../services/community_api_service.dart';
 import '../services/waste_guide_api_service.dart';
+import '../utils/user_facing_error.dart';
 
 /// Modal hướng dẫn xử lý theo từng bước, dùng icon card đồng bộ với màn hình kết quả.
 ///
@@ -29,7 +29,6 @@ class _GuideStepsModalState extends State<GuideStepsModal> {
   int _earned = 0;
   bool _loadingServerGuide = true;
   bool _completing = false;
-  String? _serverError;
   WasteGuide? _serverGuide;
   int? _serverGuideId;
 
@@ -84,13 +83,12 @@ class _GuideStepsModalState extends State<GuideStepsModal> {
         _index = 0;
         _earned = 0;
         _loadingServerGuide = false;
-        _serverError = null;
       });
     } catch (e) {
       if (!mounted) return;
       setState(() {
         _loadingServerGuide = false;
-        _serverError = e.toString();
+        userFacingError(e, fallback: 'Đang dùng hướng dẫn offline.');
       });
     }
   }
@@ -131,7 +129,11 @@ class _GuideStepsModalState extends State<GuideStepsModal> {
       } catch (e) {
         if (mounted) {
           setState(() {
-            _serverError = e.toString();
+            userFacingError(
+              e,
+              fallback:
+                  'Không thể đồng bộ điểm lúc này. Điểm local vẫn được lưu.',
+            );
             _completing = false;
           });
           ScaffoldMessenger.of(context).showSnackBar(
@@ -292,8 +294,7 @@ class _GuideStepsModalState extends State<GuideStepsModal> {
       }
       return _ServerStatusPill(
         icon: Icons.cloud_off_rounded,
-        text:
-            'Đang dùng guide local${_serverError == null ? '' : ' - server lỗi'}',
+        text: 'Đang dùng hướng dẫn offline',
         color: const Color(0xFFEF6C00),
       );
     }

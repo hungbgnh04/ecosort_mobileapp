@@ -14,6 +14,12 @@ class WasteGuideApiService {
   static const Duration _requestTimeout = Duration(seconds: 12);
 
   Future<Map<String, String>> _headers() async {
+    if (CommunityApiService.demoUserEmail.isNotEmpty) {
+      return {
+        'Content-Type': 'application/json; charset=utf-8',
+        'X-Demo-User-Email': CommunityApiService.demoUserEmail,
+      };
+    }
     final profile = await UserProfileService.instance.getProfile();
     if (!profile.isGoogleLinked ||
         profile.email == null ||

@@ -9,16 +9,25 @@ class CommunityApiService {
 
   static final CommunityApiService instance = CommunityApiService._();
 
-  /// Android emulator: http://10.0.2.2:8080/api
-  /// iOS simulator/web/desktop local: http://localhost:8080/api
-  /// Physical device: replace with your PC LAN IP, e.g. http://192.168.1.10:8080/api
+  /// Default is the current development machine LAN IP for physical devices.
+  /// Override per environment with:
+  /// --dart-define=ECOSORT_API_BASE_URL=http://HOST:8080/api
   static const String baseUrl = String.fromEnvironment(
     'ECOSORT_API_BASE_URL',
-    defaultValue: 'http://10.0.2.2:8080/api',
+    defaultValue: 'http://192.168.0.108:8080/api',
+  );
+  static const String demoUserEmail = String.fromEnvironment(
+    'ECOSORT_DEMO_USER_EMAIL',
   );
   static const Duration _requestTimeout = Duration(seconds: 12);
 
   Future<Map<String, String>> _headers() async {
+    if (demoUserEmail.isNotEmpty) {
+      return {
+        'Content-Type': 'application/json; charset=utf-8',
+        'X-Demo-User-Email': demoUserEmail,
+      };
+    }
     final profile = await UserProfileService.instance.getProfile();
     if (!profile.isGoogleLinked ||
         profile.email == null ||
@@ -33,21 +42,25 @@ class CommunityApiService {
 
   Future<UserDto> syncCurrentUser() async {
     final profile = await UserProfileService.instance.getProfile();
-    if (!profile.isGoogleLinked ||
-        profile.email == null ||
-        profile.email!.isEmpty) {
+    if (demoUserEmail.isEmpty &&
+        (!profile.isGoogleLinked ||
+            profile.email == null ||
+            profile.email!.isEmpty)) {
       throw CommunityApiException(
         'Bạn cần đăng nhập trước khi đồng bộ tài khoản.',
       );
     }
+    final email = demoUserEmail.isNotEmpty ? demoUserEmail : profile.email!;
     final res = await http
         .post(
           Uri.parse('$baseUrl/auth/sync'),
           headers: {'Content-Type': 'application/json; charset=utf-8'},
           body: jsonEncode({
-            'displayName': profile.displayName,
-            'email': profile.email,
-            'firebaseUid': profile.email,
+            'displayName': demoUserEmail.isNotEmpty
+                ? demoUserEmail
+                : profile.displayName,
+            'email': email,
+            'firebaseUid': email,
             'photoUrl': profile.photoUrl,
           }),
         )
@@ -118,6 +131,14 @@ class CommunityApiService {
 
   Future<List<CommunityMemberDto>> getMembers(int communityId) async {
     final res = await _get('/communities/$communityId/members');
+    final data = jsonDecode(res.body) as List<dynamic>;
+    return data
+        .map((e) => CommunityMemberDto.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+
+  Future<List<CommunityMemberDto>> getAdmins(int communityId) async {
+    final res = await _getPublic('/communities/$communityId/admins');
     final data = jsonDecode(res.body) as List<dynamic>;
     return data
         .map((e) => CommunityMemberDto.fromJson(e as Map<String, dynamic>))
@@ -455,6 +476,13 @@ class CommunityApiService {
   Future<http.Response> _get(String path) async {
     final res = await http
         .get(Uri.parse('$baseUrl$path'), headers: await _headers())
+        .timeout(_requestTimeout);
+    return _handle(res);
+  }
+
+  Future<http.Response> _getPublic(String path) async {
+    final res = await http
+        .get(Uri.parse('$baseUrl$path'))
         .timeout(_requestTimeout);
     return _handle(res);
   }

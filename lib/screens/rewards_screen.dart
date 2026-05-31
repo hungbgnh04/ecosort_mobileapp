@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../services/points_service.dart';
 import '../services/rewards_firestore_service.dart';
+import '../utils/user_facing_error.dart';
 import 'login_screen.dart';
 import 'points_history_screen.dart';
 
@@ -256,9 +257,16 @@ class _RewardsScreenState extends State<RewardsScreen> {
       }
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Không thể đổi điểm lúc này: $e')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            userFacingError(
+              e,
+              fallback: 'Không thể đổi điểm lúc này. Vui lòng thử lại sau.',
+            ),
+          ),
+        ),
+      );
     } finally {
       if (mounted) setState(() => _redeemingIds.remove(item.id));
     }

@@ -126,6 +126,16 @@ public class CommunityApiController {
         return members.findByCommunityAndStatusOrderByJoinedAtAsc(community, "ACTIVE").stream().map(MemberDto::from).toList();
     }
 
+    @GetMapping("/communities/{communityId}/admins")
+    @Transactional(readOnly = true)
+    public List<MemberDto> listAdmins(@PathVariable Long communityId) {
+        Community community = findCommunity(communityId);
+        return members.findByCommunityAndStatusOrderByJoinedAtAsc(community, "ACTIVE").stream()
+                .filter(member -> isModeratorRole(member.getRole()))
+                .map(MemberDto::from)
+                .toList();
+    }
+
     @PutMapping("/communities/{communityId}/members/{memberId}/role")
     @Transactional
     public MemberDto updateMemberRole(@PathVariable Long communityId, @PathVariable Long memberId, @RequestBody RoleRequest body, HttpServletRequest request) {
