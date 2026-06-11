@@ -9,12 +9,12 @@ class CommunityApiService {
 
   static final CommunityApiService instance = CommunityApiService._();
 
-  /// Default is the current development machine LAN IP for physical devices.
+  /// Default targets the current development machine LAN IP for MuMu/bridged emulators.
   /// Override per environment with:
   /// --dart-define=ECOSORT_API_BASE_URL=http://HOST:8080/api
   static const String baseUrl = String.fromEnvironment(
     'ECOSORT_API_BASE_URL',
-    defaultValue: 'http://192.168.0.108:8080/api',
+    defaultValue: 'http://10.16.190.58:8080/api',
   );
   static const String demoUserEmail = String.fromEnvironment(
     'ECOSORT_DEMO_USER_EMAIL',

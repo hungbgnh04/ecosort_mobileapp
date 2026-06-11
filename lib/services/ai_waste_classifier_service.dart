@@ -10,16 +10,17 @@ class AiWasteClassifierService {
 
   static const labels = [
     "hazardous",
-    "inorganic_other",
-    "metal_glass",
+    "metal",
     "organic",
-    "paper",
+    "paper_carton",
     "plastic",
+    "rubber_tire",
   ];
 
   Future<String> classifyWaste({
     required Uint8List imageBytes,
-    required String criteriaText, // tóm tắt tiêu chí từ tài liệu hướng dẫn của bạn
+    // criteria text from the local waste guide.
+    required String criteriaText,
   }) async {
     final b64 = base64Encode(imageBytes);
     final url = Uri.parse("https://api.openai.com/v1/responses");
@@ -32,7 +33,8 @@ class AiWasteClassifierService {
           "content": [
             {
               "type": "text",
-              "text": """
+              "text":
+                  """
 Bạn là hệ thống phân loại rác. Hãy phân loại ảnh rác vào đúng 1 trong các nhãn sau:
 ${labels.join(", ")}.
 

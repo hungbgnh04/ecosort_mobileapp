@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 /// Knowledge Base (KB) hướng dẫn xử lý rác theo 6 lớp.
 ///
-/// Keys: organic, plastic, paper, metal_glass, inorganic_other, hazardous
+/// Keys: hazardous, metal, organic, paper_carton, plastic, rubber_tire
 /// (khớp guideline chụp ảnh & gán nhãn dữ liệu).
 class WasteInfo {
   final String key;
@@ -73,7 +73,7 @@ class PersonalizedWasteGuide {
 /// Tình trạng (condition) để app tinh chỉnh hướng dẫn mà không cần đổi nhãn 6 nhóm.
 ///
 /// Lưu ý: Đây KHÔNG phải nhãn mới của model. Model vẫn chỉ trả 6 keys:
-/// organic, plastic, paper, metal_glass, inorganic_other, hazardous.
+/// hazardous, metal, organic, paper_carton, plastic, rubber_tire.
 /// Condition chỉ dùng để chọn nội dung hướng dẫn phù hợp hơn.
 class WasteCondition {
   /// "auto" nghĩa là app tự suy luận (hoặc chưa tinh chỉnh).
@@ -89,8 +89,8 @@ class WasteCondition {
   final String stain; // auto|oily|clean (paper)
   final String thickness; // auto|thin|thick (paper)
 
-  final String intactness; // auto|intact|broken (metal_glass)
-  final String materialHint; // auto|metal|glass (metal_glass)
+  final String intactness; // auto|intact|broken (metal)
+  final String materialHint; // auto|metal|glass (metal)
 
   final String hazardType; // auto|battery|bulb|sharp_medical|chemical|aerosol
   final String leaking; // auto|normal|leaking

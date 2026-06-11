@@ -159,7 +159,7 @@ Flutter client dùng:
 ```dart
 const String.fromEnvironment(
   'ECOSORT_API_BASE_URL',
-  defaultValue: 'http://10.0.2.2:8080/api',
+  defaultValue: 'http://10.16.190.58:8080/api',
 )
 ```
 
@@ -172,7 +172,7 @@ flutter run --dart-define=ECOSORT_API_BASE_URL=http://10.0.2.2:8080/api
 Nếu dùng máy thật, đổi `10.0.2.2` thành IP LAN của máy chạy server:
 
 ```bash
-flutter run --dart-define=ECOSORT_API_BASE_URL=http://192.168.1.10:8080/api
+flutter run --dart-define=ECOSORT_API_BASE_URL=http://10.16.190.58:8080/api
 ```
 
 ## Clean / reset dữ liệu Docker

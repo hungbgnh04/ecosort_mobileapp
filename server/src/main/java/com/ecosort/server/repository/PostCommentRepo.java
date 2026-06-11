@@ -8,4 +8,5 @@ import java.util.List;
 
 public interface PostCommentRepo extends JpaRepository<PostComment, Long> {
     List<PostComment> findByPostAndStatusOrderByCreatedAtDesc(Post post, String status);
+    long countByPostAndStatus(Post post, String status);
 }

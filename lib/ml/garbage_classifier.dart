@@ -43,8 +43,8 @@ class GarbageClassifier {
   int _inC = 3;
   bool _isNchw = _defaultIsNchw;
 
-  // Output classes — thứ tự alphabetical theo folder dataset Kaggle:
-  // hazardous(0), metal(1), organic(2), paper_carton(3), plastic(4), rubber_tire(5)
+  // Output classes for assets/models/ecosort_transport_model.onnx.
+  // ONNX metadata names: hazardous(0), metal(1), organic(2), paper_carton(3), plastic(4), rubber_tire(5)
   static const List<String> keys = [
     'hazardous',
     'metal',

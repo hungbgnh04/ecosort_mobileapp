@@ -24,17 +24,19 @@ public class CommunityApiController {
     private final CommunityRepo communities;
     private final CommunityMemberRepo members;
     private final PostRepo posts;
+    private final PostReactionRepo reactions;
     private final PostCommentRepo comments;
     private final EventRepo events;
     private final EventParticipantRepo participants;
     private final PointTransactionRepo pointTransactions;
     private final ReportRepo reports;
 
-    public CommunityApiController(SessionUserService sessionUser, CommunityRepo communities, CommunityMemberRepo members, PostRepo posts, PostCommentRepo comments, EventRepo events, EventParticipantRepo participants, PointTransactionRepo pointTransactions, ReportRepo reports) {
+    public CommunityApiController(SessionUserService sessionUser, CommunityRepo communities, CommunityMemberRepo members, PostRepo posts, PostReactionRepo reactions, PostCommentRepo comments, EventRepo events, EventParticipantRepo participants, PointTransactionRepo pointTransactions, ReportRepo reports) {
         this.sessionUser = sessionUser;
         this.communities = communities;
         this.members = members;
         this.posts = posts;
+        this.reactions = reactions;
         this.comments = comments;
         this.events = events;
         this.participants = participants;
@@ -209,7 +211,7 @@ public class CommunityApiController {
         User user = sessionUser.requireUser(request);
         Community community = findCommunity(communityId);
         requireCanView(community, user);
-        return posts.findByCommunityAndStatusOrderByCreatedAtDesc(community, "APPROVED").stream().map(PostDto::from).toList();
+        return posts.findByCommunityAndStatusOrderByCreatedAtDesc(community, "APPROVED").stream().map(post -> postDto(post, user)).toList();
     }
 
     @GetMapping("/communities/{communityId}/posts/pending")
@@ -218,7 +220,7 @@ public class CommunityApiController {
         User user = sessionUser.requireUser(request);
         Community community = findCommunity(communityId);
         requireModerator(community, user);
-        return posts.findByCommunityAndStatusOrderByCreatedAtDesc(community, "PENDING").stream().map(PostDto::from).toList();
+        return posts.findByCommunityAndStatusOrderByCreatedAtDesc(community, "PENDING").stream().map(post -> postDto(post, user)).toList();
     }
 
     @PostMapping("/communities/{communityId}/posts")
@@ -249,7 +251,7 @@ public class CommunityApiController {
             post.setApprovedBy(user);
             post.setApprovedAt(LocalDateTime.now());
         }
-        return PostDto.from(posts.save(post));
+        return postDto(posts.save(post), user);
     }
 
     @PostMapping("/posts/{postId}/approve")
@@ -258,14 +260,14 @@ public class CommunityApiController {
         User user = sessionUser.requireUser(request);
         Post post = findPost(postId);
         requireModerator(post.getCommunity(), user);
-        if ("APPROVED".equals(post.getStatus())) return PostDto.from(post);
+        if ("APPROVED".equals(post.getStatus())) return postDto(post, user);
         if (!"PENDING".equals(post.getStatus())) throw new ApiException(HttpStatus.BAD_REQUEST, "Only pending posts can be approved.");
         post.setStatus("APPROVED");
         post.setApprovedBy(user);
         post.setApprovedAt(LocalDateTime.now());
         post.touch();
         addPoints(post.getAuthor(), "POST_APPROVED", post.getId(), 5, "Bài viết được duyệt: " + post.getTitle());
-        return PostDto.from(posts.save(post));
+        return postDto(posts.save(post), user);
     }
 
     @PutMapping("/posts/{postId}")
@@ -283,7 +285,7 @@ public class CommunityApiController {
         post.setTitle(title.isBlank() ? generateTitle(content, post.getType()) : title);
         post.setTags(normalizeTags(body.tags(), content));
         post.touch();
-        return PostDto.from(posts.save(post));
+        return postDto(posts.save(post), user);
     }
 
     @DeleteMapping("/posts/{postId}")
@@ -308,7 +310,7 @@ public class CommunityApiController {
         post.setStatus("REJECTED");
         post.setRejectionReason(body == null ? null : body.reason());
         post.touch();
-        return PostDto.from(posts.save(post));
+        return postDto(posts.save(post), user);
     }
 
     @GetMapping("/posts/{postId}/comments")
@@ -537,6 +539,11 @@ public class CommunityApiController {
 
     private String clean(String value) { return value == null ? "" : value.trim(); }
 
+    private PostDto postDto(Post post, User user) {
+        String myReaction = user == null ? null : reactions.findByPostAndUser(post, user).map(PostReaction::getType).orElse(null);
+        return PostDto.from(post, reactions.countByPost(post), comments.countByPostAndStatus(post, "VISIBLE"), myReaction);
+    }
+
     private void applyCommunity(Community community, CommunityRequest body) {
         String name = clean(body.name());
         if (name.isBlank()) throw new ApiException(HttpStatus.BAD_REQUEST, "Community name is required.");
@@ -651,7 +658,7 @@ public class CommunityApiController {
 
     public record UserDto(Long id, String displayName, String email, Integer totalPoints) { static UserDto from(User u) { return new UserDto(u.getId(), u.getDisplayName(), u.getEmail(), u.getTotalPoints()); } }
     public record CommunityDto(Long id, String name, String description, String category, String visibility, boolean joined, String role, long memberCount) { static CommunityDto from(Community c, CommunityMember m, long memberCount) { return new CommunityDto(c.getId(), c.getName(), c.getDescription(), c.getCategory(), c.getVisibility(), m != null && "ACTIVE".equals(m.getStatus()), m == null ? null : m.getRole(), memberCount); } }
-    public record PostDto(Long id, Long communityId, Long authorId, String authorName, String type, String title, String content, String status, String createdAt, List<String> tags) { static PostDto from(Post p) { return new PostDto(p.getId(), p.getCommunity().getId(), p.getAuthor().getId(), p.getAuthor().getDisplayName(), p.getType(), p.getTitle(), p.getContent(), p.getStatus(), p.getCreatedAt().toString(), splitTags(p.getTags())); } }
+    public record PostDto(Long id, Long communityId, Long authorId, String authorName, String type, String title, String content, String status, String createdAt, List<String> tags, long reactionCount, long commentCount, String myReaction) { static PostDto from(Post p, long reactionCount, long commentCount, String myReaction) { return new PostDto(p.getId(), p.getCommunity().getId(), p.getAuthor().getId(), p.getAuthor().getDisplayName(), p.getType(), p.getTitle(), p.getContent(), p.getStatus(), p.getCreatedAt().toString(), splitTags(p.getTags()), reactionCount, commentCount, myReaction); } }
     public record CommentDto(Long id, Long postId, Long authorId, String authorName, String content, String createdAt) { static CommentDto from(PostComment c) { return new CommentDto(c.getId(), c.getPost().getId(), c.getAuthor().getId(), c.getAuthor().getDisplayName(), c.getContent(), c.getCreatedAt().toString()); } }
     public record EventDto(Long id, Long communityId, String title, String description, String location, String startTime, Integer maxParticipants, Integer rewardPoints, String status, String participantStatus, Long participantId) { static EventDto from(CommunityEvent e, EventParticipant p) { return new EventDto(e.getId(), e.getCommunity().getId(), e.getTitle(), e.getDescription(), e.getLocation(), e.getStartTime().toString(), e.getMaxParticipants(), e.getRewardPoints(), e.getStatus(), p == null ? null : p.getStatus(), p == null ? null : p.getId()); } }
     public record MemberDto(Long id, Long userId, String displayName, String email, String photoUrl, String role, Integer contributionPoints, String joinedAt) { static MemberDto from(CommunityMember m) { User u = m.getUser(); return new MemberDto(m.getId(), u.getId(), u.getDisplayName(), u.getEmail(), u.getPhotoUrl(), m.getRole(), u.getTotalPoints(), m.getJoinedAt().toString()); } }
