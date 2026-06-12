@@ -7,7 +7,9 @@ import 'login_screen.dart';
 import 'points_history_screen.dart';
 
 class RewardsScreen extends StatefulWidget {
-  const RewardsScreen({super.key});
+  final int refreshToken;
+
+  const RewardsScreen({super.key, this.refreshToken = 0});
 
   @override
   State<RewardsScreen> createState() => _RewardsScreenState();
@@ -97,11 +99,26 @@ class _RewardsScreenState extends State<RewardsScreen> {
   }
 
   Future<void> _reloadRanking(String range) async {
-    if (_rankingRange == range) return;
-    setState(() => _rankingRange = range);
-    final ranking = await RewardsFirestoreService.instance.getRanking(range);
-    if (!mounted) return;
-    setState(() => _ranking = ranking);
+    if (_rankingRange != range) {
+      setState(() => _rankingRange = range);
+    }
+    try {
+      final ranking = await RewardsFirestoreService.instance.getRanking(range);
+      if (!mounted) return;
+      setState(() => _ranking = ranking);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            userFacingError(
+              e,
+              fallback: 'Không thể cập nhật bảng xếp hạng lúc này.',
+            ),
+          ),
+        ),
+      );
+    }
   }
 
   Future<void> _claimMission(UserMission mission) async {
@@ -544,98 +561,102 @@ class _RewardsScreenState extends State<RewardsScreen> {
         ? -1
         : _ranking.indexWhere((x) => x.uid == _uid);
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(18, 14, 18, 24),
-      children: [
-        Container(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(18),
-            gradient: const LinearGradient(
-              colors: [Color(0xFFF2EFFA), Color(0xFFEAF6FF)],
-            ),
-          ),
-          child: const Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Bảng xếp hạng',
-                style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900),
+    return RefreshIndicator(
+      onRefresh: () => _reloadRanking(_rankingRange),
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(18, 14, 18, 24),
+        children: [
+          Container(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(18),
+              gradient: const LinearGradient(
+                colors: [Color(0xFFF2EFFA), Color(0xFFEAF6FF)],
               ),
-              SizedBox(height: 4),
-              Text('Cạnh tranh lành mạnh mỗi ngày'),
-            ],
-          ),
-        ),
-        const SizedBox(height: 10),
-        Wrap(
-          spacing: 8,
-          children: [
-            ChoiceChip(
-              label: const Text('Tuần này'),
-              selected: _rankingRange == 'week',
-              onSelected: (_) => _reloadRanking('week'),
             ),
-            ChoiceChip(
-              label: const Text('Tháng này'),
-              selected: _rankingRange == 'month',
-              onSelected: (_) => _reloadRanking('month'),
-            ),
-            ChoiceChip(
-              label: const Text('Tất cả'),
-              selected: _rankingRange == 'all',
-              onSelected: (_) => _reloadRanking('all'),
-            ),
-          ],
-        ),
-        const SizedBox(height: 12),
-        if (_ranking.isEmpty)
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: cardBg,
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: const Text('Chưa có dữ liệu xếp hạng.'),
-          )
-        else
-          for (int i = 0; i < _ranking.length; i++) ...[
-            _RankingListItem(
-              user: _ranking[i],
-              rank: i + 1,
-              score: _scoreFor(_ranking[i]),
-              isMe: _ranking[i].uid == _uid,
-            ),
-            const SizedBox(height: 8),
-          ],
-        if (myIndex == -1 && _uid != null) ...[
-          const SizedBox(height: 4),
-          Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: cardBg,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: const Color(0xFF2D1676)),
-            ),
-            child: Row(
+            child: const Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Icon(Icons.person_rounded, color: Color(0xFF2D1676)),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    'Bạn chưa xuất hiện trong top này • ${_rangeLabel()}',
-                    style: const TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                ),
                 Text(
-                  '${_summary.totalPoints} điểm',
-                  style: const TextStyle(fontWeight: FontWeight.w900),
+                  'Bảng xếp hạng',
+                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900),
                 ),
+                SizedBox(height: 4),
+                Text('Cạnh tranh lành mạnh mỗi ngày'),
               ],
             ),
           ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            children: [
+              ChoiceChip(
+                label: const Text('Tuần này'),
+                selected: _rankingRange == 'week',
+                onSelected: (_) => _reloadRanking('week'),
+              ),
+              ChoiceChip(
+                label: const Text('Tháng này'),
+                selected: _rankingRange == 'month',
+                onSelected: (_) => _reloadRanking('month'),
+              ),
+              ChoiceChip(
+                label: const Text('Tất cả'),
+                selected: _rankingRange == 'all',
+                onSelected: (_) => _reloadRanking('all'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          if (_ranking.isEmpty)
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: cardBg,
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: const Text('Chưa có dữ liệu xếp hạng.'),
+            )
+          else
+            for (int i = 0; i < _ranking.length; i++) ...[
+              _RankingListItem(
+                user: _ranking[i],
+                rank: i + 1,
+                score: _scoreFor(_ranking[i]),
+                isMe: _ranking[i].uid == _uid,
+              ),
+              const SizedBox(height: 8),
+            ],
+          if (myIndex == -1 && _uid != null) ...[
+            const SizedBox(height: 4),
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: cardBg,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: const Color(0xFF2D1676)),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.person_rounded, color: Color(0xFF2D1676)),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'Bạn chưa xuất hiện trong top này • ${_rangeLabel()}',
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                  Text(
+                    '${_summary.totalPoints} điểm',
+                    style: const TextStyle(fontWeight: FontWeight.w900),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ],
-      ],
+      ),
     );
   }
 
@@ -646,6 +667,14 @@ class _RewardsScreenState extends State<RewardsScreen> {
   }
 
   @override
+  void didUpdateWidget(covariant RewardsScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.refreshToken != oldWidget.refreshToken) {
+      _load();
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     return DefaultTabController(
       length: 4,
@@ -653,6 +682,11 @@ class _RewardsScreenState extends State<RewardsScreen> {
         appBar: AppBar(
           elevation: 0,
           actions: [
+            IconButton(
+              tooltip: 'Cập nhật điểm',
+              onPressed: _loading ? null : _load,
+              icon: const Icon(Icons.refresh_rounded),
+            ),
             IconButton(
               tooltip: 'Lịch sử điểm',
               onPressed: () => Navigator.push(

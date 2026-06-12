@@ -264,7 +264,7 @@ class _ScanCameraScreenState extends State<ScanCameraScreen> {
         context,
         MaterialPageRoute(
           builder: (_) => WasteResultScreen(
-            predictedKey: GarbageClassifier.keys[pred.index],
+            predictedKey: GarbageClassifier.guideKeys[pred.index],
             predictedLabel: pred.label,
             confidence: pred.confidence,
             top2: top2,
@@ -373,7 +373,7 @@ class _ScanCameraScreenState extends State<ScanCameraScreen> {
         context,
         MaterialPageRoute(
           builder: (_) => WasteResultScreen(
-            predictedKey: GarbageClassifier.keys[pred.index],
+            predictedKey: GarbageClassifier.guideKeys[pred.index],
             predictedLabel: pred.label,
             confidence: pred.confidence,
             top2: top2,

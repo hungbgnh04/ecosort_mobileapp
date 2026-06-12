@@ -238,12 +238,6 @@ class _WasteResultScreenState extends State<WasteResultScreen> {
       '$generated/plastic_crush.png',
       '$generated/plastic_recycle.png',
     ];
-    const oilSteps = [
-      '$generated/oil_no_drain.png',
-      '$generated/oil_tight_cap.png',
-      '$generated/oil_label.png',
-      '$generated/oil_collect.png',
-    ];
     const organicSteps = [
       '$generated/organic_separate.png',
       '$generated/organic_drain.png',
@@ -272,47 +266,22 @@ class _WasteResultScreenState extends State<WasteResultScreen> {
       '$generated/hazard_store.png',
       '$generated/hazard_collect.png',
     ];
-    const batterySteps = [
-      '$generated/battery_upright.png',
-      '$generated/battery_tape.png',
-      '$generated/battery_leak_check.png',
-      '$generated/battery_tray.png',
-      '$generated/battery_collect.png',
-    ];
-    const rubberSteps = [
-      '$generated/tire_ground.png',
-      '$generated/tire_drain.png',
-      '$generated/tire_stack.png',
-      '$generated/tire_stack.png',
-      '$generated/tire_collect.png',
-    ];
-
     switch (key) {
       case 'plastic':
-        if (_condition.materialHint == 'oil_container') {
-          return oilSteps[index % oilSteps.length];
-        }
         return plasticSteps[index % plasticSteps.length];
       case 'organic':
         return organicSteps[index % organicSteps.length];
       case 'paper_carton':
+      case 'paper':
         return paperSteps[index % paperSteps.length];
       case 'metal':
+      case 'metal_glass':
         return metalSteps[index % metalSteps.length];
       case 'hazardous':
-        if (_condition.materialHint == 'vehicle_battery') {
-          return batterySteps[index % batterySteps.length];
-        }
-        if (_condition.materialHint == 'used_oil' ||
-            _condition.materialHint == 'oil_filter') {
-          return oilSteps[index % oilSteps.length];
-        }
         return hazardousSteps[index % hazardousSteps.length];
       case 'rubber_tire':
-        if (_condition.materialHint == 'contaminated_rubber') {
-          return hazardousSteps[index % hazardousSteps.length];
-        }
-        return rubberSteps[index % rubberSteps.length];
+      case 'inorganic_other':
+        return 'assets/images/other_step${(index % 4) + 1}.png';
       default:
         return null;
     }
@@ -387,9 +356,10 @@ class _WasteResultScreenState extends State<WasteResultScreen> {
       case 'hazardous':
         return 'hazardous';
       case 'plastic':
+      case 'paper':
       case 'paper_carton':
+      case 'metal_glass':
       case 'metal':
-      case 'rubber_tire':
       default:
         return 'recyclable';
     }
@@ -425,7 +395,7 @@ class _WasteResultScreenState extends State<WasteResultScreen> {
     );
 
     if (selectedIndex == null || !mounted) return;
-    final correctedKey = GarbageClassifier.keys[selectedIndex];
+    final correctedKey = GarbageClassifier.guideKeys[selectedIndex];
     final correctedLabel = GarbageClassifier.labelsVi[selectedIndex];
 
     setState(() => _submittingFeedback = true);
@@ -617,7 +587,7 @@ class _WasteResultScreenState extends State<WasteResultScreen> {
                       runSpacing: 10,
                       children: widget.top2!.map((e) {
                         final idx = e.key;
-                        final key = GarbageClassifier.keys[idx];
+                        final key = GarbageClassifier.guideKeys[idx];
                         final label = GarbageClassifier.labelsVi[idx];
                         final pct = (e.value * 100).round();
                         return OutlinedButton(
@@ -1244,13 +1214,15 @@ class _WasteResultScreenState extends State<WasteResultScreen> {
       case 'organic':
         return 'assets/images/organic_step1.png';
       case 'paper_carton':
+      case 'paper':
         return 'assets/images/paper_step1.png';
       case 'metal':
+      case 'metal_glass':
         return 'assets/images/metal_glass_step1.png';
       case 'hazardous':
         return 'assets/images/hazardous_step1.png';
-      case 'rubber_tire':
-        return 'assets/images/rubber_tire_hero.png';
+      case 'inorganic_other':
+        return 'assets/images/other_step1.png';
       case 'plastic':
       default:
         return 'assets/images/demo_bottle.webp';
@@ -1966,7 +1938,7 @@ class _LabelFeedbackSheetState extends State<_LabelFeedbackSheet> {
   @override
   void initState() {
     super.initState();
-    final idx = GarbageClassifier.keys.indexOf(widget.currentKey);
+    final idx = GarbageClassifier.guideKeys.indexOf(widget.currentKey);
     _selectedIndex = idx < 0 ? 0 : idx;
   }
 
@@ -2066,7 +2038,7 @@ class _LabelFeedbackSheetState extends State<_LabelFeedbackSheet> {
                         ? null
                         : Text('Model phân vân: $pct%'),
                     secondary: Icon(
-                      _iconForWasteKey(GarbageClassifier.keys[index]),
+                      _iconForWasteKey(GarbageClassifier.guideKeys[index]),
                     ),
                   );
                 },
@@ -2109,7 +2081,9 @@ String _binLabel(String key) {
       return 'HỮU CƠ';
     case 'hazardous':
       return 'NGUY HẠI';
-    default: // plastic, paper_carton, metal, rubber_tire
+    case 'inorganic_other':
+      return 'RÁC CÒN LẠI';
+    default: // plastic, paper, metal_glass
       return 'TÁI CHẾ';
   }
 }
@@ -2120,6 +2094,8 @@ Color _binColor(String key) {
       return const Color(0xFF2E7D32); // xanh lá đậm
     case 'hazardous':
       return const Color(0xFFEF4444); // đỏ
+    case 'inorganic_other':
+      return const Color(0xFF6B7280);
     default: // recyclable group
       return const Color(0xFF2D1676); // tím ECOSort
   }
@@ -2130,15 +2106,17 @@ IconData _iconForWasteKey(String key) {
     case 'hazardous':
       return Icons.warning_amber_rounded;
     case 'metal':
+    case 'metal_glass':
       return Icons.settings_rounded;
     case 'organic':
       return Icons.eco_rounded;
     case 'paper_carton':
+    case 'paper':
       return Icons.article_rounded;
     case 'plastic':
       return Icons.local_drink_rounded;
-    case 'rubber_tire':
-      return Icons.radio_button_unchecked_rounded;
+    case 'inorganic_other':
+      return Icons.delete_outline_rounded;
     default:
       return Icons.recycling_rounded;
   }
@@ -2160,12 +2138,14 @@ IconData _quickIconFor(String key, int idx) {
         Icons.delete_outline,
       ][idx.clamp(0, 2)];
     case 'paper_carton':
+    case 'paper':
       return [
         Icons.article_outlined,
         Icons.unfold_more_rounded,
         Icons.inventory_2_outlined,
       ][idx.clamp(0, 2)];
     case 'metal':
+    case 'metal_glass':
       return [
         Icons.wash_outlined,
         Icons.warning_amber_rounded,
@@ -2177,12 +2157,12 @@ IconData _quickIconFor(String key, int idx) {
         Icons.air_outlined,
         Icons.recycling_outlined,
       ][idx.clamp(0, 2)];
-    case 'rubber_tire':
+    case 'inorganic_other':
     default:
       return [
-        Icons.tire_repair_outlined,
+        Icons.layers_outlined,
         Icons.inventory_2_outlined,
-        Icons.location_on_outlined,
+        Icons.local_shipping_outlined,
       ][idx.clamp(0, 2)];
   }
 }
@@ -2708,27 +2688,28 @@ class _ConditionSheetState extends State<_ConditionSheet> {
                         items: const [
                           DropdownMenuItem(value: 'auto', child: Text('Chung')),
                           DropdownMenuItem(
-                            value: 'passenger_bottle',
+                            value: 'bottle_container',
                             child: Text('Chai / ly nhựa'),
                           ),
                           DropdownMenuItem(
-                            value: 'parts_packaging',
-                            child: Text('Bao bì phụ tùng'),
+                            value: 'bag_film',
+                            child: Text('Túi / màng nhựa'),
                           ),
                           DropdownMenuItem(
-                            value: 'oil_container',
-                            child: Text('Can / chai dầu nhớt'),
+                            value: 'food_container',
+                            child: Text('Hộp đựng thực phẩm'),
                           ),
                           DropdownMenuItem(
-                            value: 'body_panel',
-                            child: Text('Nhựa xe / ốp nội thất'),
+                            value: 'other_plastic',
+                            child: Text('Đồ nhựa khác'),
                           ),
                         ],
                         onChanged: (v) =>
                             setState(() => _c = _c.copyWith(materialHint: v)),
                       ),
                     ),
-                  ] else if (widget.groupKey == 'paper_carton') ...[
+                  ] else if (widget.groupKey == 'paper' ||
+                      widget.groupKey == 'paper_carton') ...[
                     Row(
                       children: [
                         Expanded(
@@ -2811,23 +2792,24 @@ class _ConditionSheetState extends State<_ConditionSheet> {
                         items: const [
                           DropdownMenuItem(value: 'auto', child: Text('Chung')),
                           DropdownMenuItem(
-                            value: 'parts_carton',
-                            child: Text('Thùng carton phụ tùng'),
+                            value: 'carton',
+                            child: Text('Thùng carton'),
                           ),
                           DropdownMenuItem(
-                            value: 'service_doc',
-                            child: Text('Giấy tờ / vé xe'),
+                            value: 'paper_sheet',
+                            child: Text('Giấy báo / giấy văn phòng'),
                           ),
                           DropdownMenuItem(
-                            value: 'oily_paper',
-                            child: Text('Giấy dính dầu'),
+                            value: 'dirty_paper',
+                            child: Text('Giấy bẩn / dính thức ăn'),
                           ),
                         ],
                         onChanged: (v) =>
                             setState(() => _c = _c.copyWith(materialHint: v)),
                       ),
                     ),
-                  ] else if (widget.groupKey == 'metal') ...[
+                  ] else if (widget.groupKey == 'metal_glass' ||
+                      widget.groupKey == 'metal') ...[
                     Row(
                       children: [
                         Expanded(
@@ -2869,16 +2851,16 @@ class _ConditionSheetState extends State<_ConditionSheet> {
                                   child: Text('Chung'),
                                 ),
                                 DropdownMenuItem(
-                                  value: 'beverage_can',
+                                  value: 'metal_container',
                                   child: Text('Lon / hộp kim loại'),
                                 ),
                                 DropdownMenuItem(
-                                  value: 'engine_part',
-                                  child: Text('Chi tiết máy / phanh'),
+                                  value: 'glass',
+                                  child: Text('Chai / lọ thủy tinh'),
                                 ),
                                 DropdownMenuItem(
-                                  value: 'fastener',
-                                  child: Text('Bu lông / ốc vít / vòng bi'),
+                                  value: 'metal_object',
+                                  child: Text('Đồ kim loại khác'),
                                 ),
                               ],
                               onChanged: (v) => setState(
@@ -2889,33 +2871,25 @@ class _ConditionSheetState extends State<_ConditionSheet> {
                         ),
                       ],
                     ),
-                  ] else if (widget.groupKey == 'rubber_tire') ...[
+                  ] else if (widget.groupKey == 'inorganic_other') ...[
                     field(
-                      label: 'Loại cao su',
+                      label: 'Loại rác vô cơ',
                       child: DropdownButtonFormField<String>(
                         value: _c.materialHint,
                         decoration: deco(),
                         items: const [
                           DropdownMenuItem(value: 'auto', child: Text('Chung')),
                           DropdownMenuItem(
-                            value: 'tire',
-                            child: Text('Lốp xe'),
+                            value: 'foam_rubber',
+                            child: Text('Xốp / cao su nhỏ'),
                           ),
                           DropdownMenuItem(
-                            value: 'inner_tube',
-                            child: Text('Săm / ruột xe'),
+                            value: 'ceramic_shards',
+                            child: Text('Sành / sứ vỡ'),
                           ),
                           DropdownMenuItem(
-                            value: 'hose',
-                            child: Text('Ống / gioăng cao su'),
-                          ),
-                          DropdownMenuItem(
-                            value: 'belt',
-                            child: Text('Dây curoa'),
-                          ),
-                          DropdownMenuItem(
-                            value: 'contaminated_rubber',
-                            child: Text('Dính dầu / hóa chất'),
+                            value: 'construction_debris',
+                            child: Text('Gạch đá / xà bần'),
                           ),
                         ],
                         onChanged: (v) =>
@@ -2987,7 +2961,7 @@ class _ConditionSheetState extends State<_ConditionSheet> {
                         items: const [
                           DropdownMenuItem(value: 'auto', child: Text('Chung')),
                           DropdownMenuItem(
-                            value: 'passenger_food',
+                            value: 'food_waste',
                             child: Text('Đồ ăn thừa'),
                           ),
                           DropdownMenuItem(
@@ -2995,12 +2969,8 @@ class _ConditionSheetState extends State<_ConditionSheet> {
                             child: Text('Vỏ trái cây / đồ khô'),
                           ),
                           DropdownMenuItem(
-                            value: 'station_yard',
-                            child: Text('Lá cây / bùn đất'),
-                          ),
-                          DropdownMenuItem(
-                            value: 'contaminated_organic',
-                            child: Text('Dính dầu / hóa chất'),
+                            value: 'yard_waste',
+                            child: Text('Lá cây / cỏ'),
                           ),
                         ],
                         onChanged: (v) =>
@@ -3017,15 +2987,15 @@ class _ConditionSheetState extends State<_ConditionSheet> {
                           DropdownMenuItem(value: 'auto', child: Text('Chung')),
                           DropdownMenuItem(
                             value: 'battery',
-                            child: Text('Ắc quy / pin xe'),
+                            child: Text('Pin / pin sạc'),
+                          ),
+                          DropdownMenuItem(
+                            value: 'bulb',
+                            child: Text('Bóng đèn'),
                           ),
                           DropdownMenuItem(
                             value: 'chemical',
-                            child: Text('Dầu nhớt / dung môi'),
-                          ),
-                          DropdownMenuItem(
-                            value: 'oil_filter',
-                            child: Text('Lọc dầu / giẻ lau'),
+                            child: Text('Hóa chất / thuốc / sơn'),
                           ),
                           DropdownMenuItem(
                             value: 'aerosol',
@@ -3038,9 +3008,9 @@ class _ConditionSheetState extends State<_ConditionSheet> {
                         ],
                         onChanged: (v) {
                           String materialHint = 'auto';
-                          if (v == 'battery') materialHint = 'vehicle_battery';
-                          if (v == 'chemical') materialHint = 'used_oil';
-                          if (v == 'oil_filter') materialHint = 'oil_filter';
+                          if (v == 'battery') materialHint = 'battery';
+                          if (v == 'bulb') materialHint = 'bulb';
+                          if (v == 'chemical') materialHint = 'chemical';
                           if (v == 'aerosol') materialHint = 'aerosol_can';
                           setState(
                             () => _c = _c.copyWith(

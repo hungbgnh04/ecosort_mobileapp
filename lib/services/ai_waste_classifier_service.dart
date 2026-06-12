@@ -10,11 +10,11 @@ class AiWasteClassifierService {
 
   static const labels = [
     "hazardous",
-    "metal",
+    "inorganic_other",
+    "metal_glass",
     "organic",
-    "paper_carton",
+    "paper",
     "plastic",
-    "rubber_tire",
   ];
 
   Future<String> classifyWaste({

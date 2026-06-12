@@ -49,6 +49,7 @@ class PointsService {
   static const _kHistory = 'points_history_v1';
   static const _kStreakCount = 'points_streak_count_v1';
   static const _kStreakDay = 'points_streak_day_v1';
+  static const _kAccountUid = 'points_account_uid_v1';
 
   String _todayKey() {
     final now = DateTime.now();
@@ -119,6 +120,26 @@ class PointsService {
     if (total < 0) return;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setInt(_kTotalPoints, total);
+  }
+
+  Future<void> _clearCachedPoints(SharedPreferences prefs) async {
+    final completedKeys = prefs
+        .getKeys()
+        .where((key) => key.startsWith('points_completed_'))
+        .toList(growable: false);
+    for (final key in completedKeys) {
+      await prefs.remove(key);
+    }
+    await prefs.remove(_kTotalPoints);
+    await prefs.remove(_kHistory);
+    await prefs.remove(_kStreakCount);
+    await prefs.remove(_kStreakDay);
+  }
+
+  Future<void> clearForSignedOut() async {
+    final prefs = await SharedPreferences.getInstance();
+    await _clearCachedPoints(prefs);
+    await prefs.remove(_kAccountUid);
   }
 
   Future<List<PointsEvent>> getHistory({int limit = 30}) async {
@@ -201,8 +222,17 @@ class PointsService {
       final summary = await RewardsFirestoreService.instance.getUserSummary(
         uid,
       );
-      if (summary.totalPoints <= 0) return;
       final prefs = await SharedPreferences.getInstance();
+      final cachedUid = prefs.getString(_kAccountUid);
+      final accountChanged = cachedUid != uid;
+
+      if (accountChanged) {
+        await _clearCachedPoints(prefs);
+        await prefs.setString(_kAccountUid, uid);
+        await prefs.setInt(_kTotalPoints, summary.totalPoints);
+        return;
+      }
+
       final local = prefs.getInt(_kTotalPoints) ?? 0;
       // Take the higher value — local might have offline activity not yet synced.
       if (summary.totalPoints > local) {

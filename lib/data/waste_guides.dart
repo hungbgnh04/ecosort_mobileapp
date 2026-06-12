@@ -4,8 +4,8 @@ import 'waste_knowledge.dart';
 
 /// General handling guides (no per-user customization).
 ///
-/// The classifier predicts 6 keys (alphabetical order, Ultralytics YOLO cls):
-/// hazardous, metal, organic, paper_carton, plastic, rubber_tire.
+/// The classifier predicts 6 keys:
+/// hazardous, inorganic_other, metal_glass, organic, paper, plastic.
 ///
 /// This file provides one guide per key with step-by-step cards.
 /// Some steps include *all* branches in the same card ("Nếu... thì...")
@@ -13,11 +13,11 @@ import 'waste_knowledge.dart';
 
 enum WasteCategory {
   hazardous,
+  inorganicOther,
   metal,
   organic,
   paperCarton,
   plastic,
-  rubberTire,
 }
 
 class GuideStep {
@@ -67,11 +67,11 @@ class WasteGuide {
 String _keyForCategory(WasteCategory category) {
   return switch (category) {
     WasteCategory.hazardous => 'hazardous',
-    WasteCategory.metal => 'metal',
+    WasteCategory.inorganicOther => 'inorganic_other',
+    WasteCategory.metal => 'metal_glass',
     WasteCategory.organic => 'organic',
-    WasteCategory.paperCarton => 'paper_carton',
+    WasteCategory.paperCarton => 'paper',
     WasteCategory.plastic => 'plastic',
-    WasteCategory.rubberTire => 'rubber_tire',
   };
 }
 
@@ -79,28 +79,32 @@ WasteCategory categoryForKey(String key) {
   switch (key) {
     case 'hazardous':
       return WasteCategory.hazardous;
+    case 'inorganic_other':
+      return WasteCategory.inorganicOther;
+    case 'metal_glass':
     case 'metal':
       return WasteCategory.metal;
     case 'organic':
       return WasteCategory.organic;
+    case 'paper':
     case 'paper_carton':
       return WasteCategory.paperCarton;
     case 'plastic':
       return WasteCategory.plastic;
     case 'rubber_tire':
     default:
-      return WasteCategory.rubberTire;
+      return WasteCategory.inorganicOther;
   }
 }
 
 WasteGuide guideForKey(String key) {
   return switch (categoryForKey(key)) {
     WasteCategory.hazardous => kHazardousGuide,
+    WasteCategory.inorganicOther => kInorganicOtherGuide,
     WasteCategory.metal => kMetalGuide,
     WasteCategory.organic => kOrganicGuide,
     WasteCategory.paperCarton => kPaperCartonGuide,
     WasteCategory.plastic => kPlasticGuide,
-    WasteCategory.rubberTire => kRubberTireGuide,
   };
 }
 
@@ -253,12 +257,13 @@ const kPaperCartonGuide = WasteGuide(
 const kMetalGuide = WasteGuide(
   id: 'guide_metal_v2',
   category: WasteCategory.metal,
-  title: 'Kim loại (Metal)',
+  title: 'Kim loại / Thủy tinh (Metal & Glass)',
   summary:
-      'Sạch – khô – an toàn. Mục tiêu: tránh đứt tay và tăng khả năng tái chế kim loại.',
+      'Sạch – khô – an toàn. Tách riêng đồ sắc vỡ để tránh thương tích và tăng khả năng tái chế.',
   includes: [
     'Lon kim loại (nước ngọt, bia)',
     'Hộp thiếc, hộp sắt',
+    'Chai, lọ và hũ thủy tinh',
     'Dao kéo hỏng, đồ kim loại nhỏ',
     'Linh kiện, dây đồng/nhôm',
   ],
@@ -298,54 +303,34 @@ const kMetalGuide = WasteGuide(
   ],
 );
 
-const kRubberTireGuide = WasteGuide(
-  id: 'guide_rubber_tire_v2',
-  category: WasteCategory.rubberTire,
-  title: 'Cao su / Lốp xe (Rubber & Tires)',
+const kInorganicOtherGuide = WasteGuide(
+  id: 'guide_inorganic_other_v2',
+  category: WasteCategory.inorganicOther,
+  title: 'Rác vô cơ khác (Inorganic Other)',
   summary:
-      'Cao su / lốp xe có thể tái chế qua kênh chuyên dụng (làm thảm, đường nhựa…). Cần thu gom riêng — tuyệt đối không đốt.',
-  includes: [
-    'Lốp xe đạp, xe máy, ô tô',
-    'Giày dép cao su hỏng',
-    'Dây cao su, băng chặn cao su',
-    'Đệm cao su, gioăng cao su',
-  ],
+      'Nhóm khó tái chế hoặc không phân hủy. Cần phân biệt rác vô cơ nhỏ với gạch đá, xà bần xây dựng.',
+  includes: ['Xốp, cao su', 'Sành, sứ vỡ', 'Gạch đá, xà bần xây dựng'],
   steps: [
     GuideStep(
-      title: 'Bước 1: Tách riêng khỏi rác sinh hoạt',
+      title: 'Bước 1: Tách khỏi hữu cơ và rác tái chế',
       body:
-          'Cao su / lốp xe KHÔNG bỏ vào thùng rác sinh hoạt thông thường.\n'
-          'Đây là loại rác khó phân huỷ và cần quy trình xử lý riêng.',
-      points: 1,
-      imageAsset: 'assets/images/guide_steps/tire_ground.png',
+          'Nhóm này đa phần khó tái chế. Tách riêng để không làm bẩn giấy, nhựa, kim loại và thủy tinh có thể tái chế.',
+      points: 2,
+      imageAsset: 'assets/images/other_step1.png',
     ),
     GuideStep(
-      title: 'Bước 2: Làm sạch sơ bộ',
+      title: 'Bước 2: Đóng gói an toàn',
       body:
-          'Đổ bỏ nước đọng trong lốp xe (tránh muỗi sinh sản).\n'
-          'Gỡ bỏ bụi, bùn bám bên ngoài nếu có thể.',
-      points: 1,
-      imageAsset: 'assets/images/guide_steps/tire_drain.png',
+          'Đồ nhỏ như xốp, cao su hoặc ít sành sứ: cho vào túi rác còn lại và buộc kín. Nếu có cạnh sắc hoặc bị vỡ, bọc thêm giấy/bìa dày để tránh rách túi.',
+      points: 2,
+      imageAsset: 'assets/images/other_step3.png',
     ),
     GuideStep(
-      title: 'Bước 3: Lưu trữ gọn và an toàn',
+      title: 'Bước 3: Đưa đi đúng nơi thu gom',
       body:
-          'Lốp xe: xếp chồng hoặc dựng đứng, tránh chặt bít không thoáng khí.\n'
-          'Cao su nhỏ (dây, gioăng, đệm): gom vào túi hoặc thùng riêng.\n'
-          'Tuyệt đối không đốt cao su — khói rất độc hại cho sức khoẻ và môi trường.',
-      points: 1,
-      imageAsset: 'assets/images/guide_steps/tire_stack.png',
-    ),
-    GuideStep(
-      title: 'Bước 4: Chuyển đến điểm thu gom chuyên dụng',
-      body:
-          'Mang tới:\n'
-          '• Garage / tiệm sửa xe (thường có kênh thu gom lốp cũ)\n'
-          '• Cơ sở tái chế cao su tại địa phương\n'
-          '• Điểm thu gom rác cồng kềnh / rác đặc biệt theo lịch địa phương.\n'
-          'Cao su tái chế được dùng làm thảm sân chơi, đường nhựa, và nhiều sản phẩm hữu ích khác.',
-      points: 1,
-      imageAsset: 'assets/images/guide_steps/tire_collect.png',
+          'Rác vô cơ nhỏ đi theo xe rác sinh hoạt. Gạch đá hoặc xà bần khối lượng lớn không được bỏ vào thùng rác sinh hoạt; cần bàn giao cho điểm tiếp nhận rác xây dựng hoặc dịch vụ vận chuyển xà bần.',
+      points: 2,
+      imageAsset: 'assets/images/other_step4.png',
     ),
   ],
 );
@@ -357,10 +342,10 @@ const kHazardousGuide = WasteGuide(
   summary:
       'Tách riêng – đóng gói an toàn – mang đến nơi tiếp nhận. Mục tiêu: tránh độc hại, cháy nổ và thương tích.',
   includes: [
-    'Dầu nhớt thải, xăng thải',
-    'Pin, ắc quy (xe máy, ô tô, điện thoại)',
+    'Pin và pin sạc gia dụng',
     'Bóng đèn, đèn huỳnh quang',
-    'Hóa chất, bình xịt',
+    'Hóa chất, thuốc, sơn và bình xịt',
+    'Kim tiêm, lưỡi dao và vật sắc nhọn',
   ],
   steps: [
     GuideStep(
@@ -374,16 +359,16 @@ const kHazardousGuide = WasteGuide(
     GuideStep(
       title: 'Bước 2: Giữ nguyên trạng — không đập, không khui',
       body:
-          'Pin, ắc quy, bóng đèn, bình xịt… tuyệt đối không đập vỡ hay chọc thủng.',
+          'Pin, bóng đèn, bình xịt và bao bì hóa chất tuyệt đối không đập vỡ hay chọc thủng.',
       points: 1,
       imageAsset: 'assets/images/guide_steps/hazard_no_break.png',
     ),
     GuideStep(
       title: 'Bước 3: Đóng gói theo từng tình huống',
       body:
-          'Dầu nhớt thải / xăng thải: đựng trong can/chai kín, không bị rò rỉ.\n'
-          'Pin/ắc quy: cho vào hộp khô ráo có nắp; dán băng keo hai đầu cực pin để tránh chập.\n'
+          'Pin: cho vào hộp khô ráo có nắp; dán băng keo hai đầu cực để tránh chập.\n'
           'Bóng đèn: bọc giấy/bìa chống vỡ, cho vào hộp cứng.\n'
+          'Vật sắc nhọn: cho vào hộp cứng có nắp, không để lộ đầu nhọn.\n'
           'Hóa chất/bình xịt: để nguyên vỏ, đặt trong túi/hộp chắc chắn, tránh nhiệt và va đập.',
       points: 1,
       imageAsset: 'assets/images/guide_steps/hazard_pack.png',
@@ -403,8 +388,7 @@ const kHazardousGuide = WasteGuide(
     GuideStep(
       title: 'Bước 6: Mang tới điểm tiếp nhận phù hợp',
       body:
-          'Ưu tiên mang đến điểm tiếp nhận rác nguy hại/điện tử khi có điều kiện.\n'
-          'Không đổ dầu/xăng thải xuống cống hay đất trống.',
+          'Ưu tiên mang đến điểm tiếp nhận pin, rác điện tử, hóa chất hoặc rác y tế phù hợp. Không đổ hóa chất xuống cống hay đất trống.',
       points: 1,
       imageAsset: 'assets/images/guide_steps/hazard_collect.png',
     ),

@@ -10,11 +10,11 @@ class GuidesScreen extends StatelessWidget {
 
   static const _items = [
     ('hazardous', Icons.warning_amber_rounded, Color(0xFFBA1A1A)),
-    ('metal', Icons.settings_rounded, Color(0xFF64748B)),
+    ('inorganic_other', Icons.delete_outline_rounded, Color(0xFF6B7280)),
+    ('metal_glass', Icons.wine_bar_rounded, Color(0xFF64748B)),
     ('organic', Icons.compost_rounded, Color(0xFF1F8A5B)),
-    ('paper_carton', Icons.inventory_2_rounded, Color(0xFFB7791F)),
+    ('paper', Icons.inventory_2_rounded, Color(0xFFB7791F)),
     ('plastic', Icons.local_drink_rounded, Color(0xFF4D41DF)),
-    ('rubber_tire', Icons.tire_repair_rounded, Color(0xFF44474B)),
   ];
 
   Future<void> _openGuide(BuildContext context, String key) async {

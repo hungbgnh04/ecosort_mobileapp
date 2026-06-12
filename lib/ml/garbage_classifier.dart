@@ -1,8 +1,6 @@
 import 'dart:math';
-import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart' show rootBundle;
 import 'package:image/image.dart' as img;
 import 'package:flutter_onnxruntime/flutter_onnxruntime.dart';
 
@@ -24,8 +22,7 @@ class GarbageClassifier {
   GarbageClassifier._();
   static final GarbageClassifier instance = GarbageClassifier._();
 
-  static const String _modelAssetPath =
-      'assets/models/ecosort_transport_model.onnx';
+  static const String _modelAssetPath = 'assets/models/last.onnx';
 
   /// Nếu ONNX của bạn export theo NCHW (thường là vậy với Ultralytics), để true.
   /// Nếu model ONNX là NHWC, set false.
@@ -38,29 +35,32 @@ class GarbageClassifier {
   late String _outputName;
 
   // Input model
-  int _inH = 224;
-  int _inW = 224;
-  int _inC = 3;
-  bool _isNchw = _defaultIsNchw;
+  final int _inH = 224;
+  final int _inW = 224;
+  final int _inC = 3;
+  final bool _isNchw = _defaultIsNchw;
 
-  // Output classes for assets/models/ecosort_transport_model.onnx.
-  // ONNX metadata names: hazardous(0), metal(1), organic(2), paper_carton(3), plastic(4), rubber_tire(5)
-  static const List<String> keys = [
+  // Output order from assets/models/last.onnx metadata.
+  static const List<String> modelClassNames = [
     'hazardous',
-    'metal',
+    'inorganic_other',
+    'metal_glass',
     'organic',
-    'paper_carton',
+    'paper',
     'plastic',
-    'rubber_tire',
   ];
+
+  static const List<String> keys = modelClassNames;
+
+  static const List<String> guideKeys = modelClassNames;
 
   static const List<String> labelsVi = [
     'Rác nguy hại',
-    'Kim loại',
+    'Rác vô cơ khác',
+    'Kim loại / Thủy tinh',
     'Rác hữu cơ',
-    'Giấy / Carton',
+    'Giấy',
     'Rác nhựa',
-    'Cao su / Lốp xe',
   ];
 
   Future<void> load() async {
@@ -174,7 +174,9 @@ class GarbageClassifier {
         if (v is num) {
           flat.add(v.toDouble());
         } else if (v is List) {
-          for (final e in v) flatten(e);
+          for (final e in v) {
+            flatten(e);
+          }
         }
       }
 

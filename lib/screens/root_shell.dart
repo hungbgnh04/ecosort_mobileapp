@@ -17,6 +17,7 @@ class RootShell extends StatefulWidget {
 
 class _RootShellState extends State<RootShell> {
   int _index = 0;
+  int _rewardsRefreshToken = 0;
 
   final List<Widget?> _pages = [
     const HomeScreen(),
@@ -44,11 +45,16 @@ class _RootShellState extends State<RootShell> {
   void _selectModule(int index) {
     setState(() {
       _index = index;
+      if (index == 4) {
+        _rewardsRefreshToken++;
+        _pages[index] = RewardsScreen(refreshToken: _rewardsRefreshToken);
+        return;
+      }
       _pages[index] ??= switch (index) {
         1 => const GuidesScreen(),
         2 => const MapScreen(),
         3 => const CommunityScreen(),
-        4 => const RewardsScreen(),
+        4 => RewardsScreen(refreshToken: _rewardsRefreshToken),
         5 => const ProfileScreen(),
         _ => const HomeScreen(),
       };

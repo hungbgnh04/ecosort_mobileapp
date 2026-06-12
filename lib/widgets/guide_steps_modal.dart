@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../data/waste_guides.dart';
+import '../services/points_service.dart';
+import '../services/rewards_firestore_service.dart';
 import '../services/waste_guide_api_service.dart';
 import '../utils/user_facing_error.dart';
 
@@ -113,6 +115,23 @@ class _GuideStepsModalState extends State<GuideStepsModal> {
         final result = await WasteGuideApiService.instance.completeGuide(
           _serverGuideId!,
         );
+        if (result.earnedPoints > 0) {
+          final title = 'Hoàn thành ${_activeGuide.title}';
+          await PointsService.instance.addExternalReward(
+            id: 'server-guide:${result.guideId}:${DateTime.now().millisecondsSinceEpoch}',
+            title: title,
+            points: result.earnedPoints,
+          );
+          try {
+            await RewardsFirestoreService.instance.syncGuideAwardToFirestore(
+              points: result.earnedPoints,
+              title: title,
+              guideId: 'server:${result.guideId}',
+            );
+          } catch (_) {
+            // SQL completion remains valid if Firestore is temporarily unavailable.
+          }
+        }
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -536,11 +555,11 @@ class _ServerStatusPill extends StatelessWidget {
 String _keyForCategory(WasteCategory category) {
   return switch (category) {
     WasteCategory.hazardous => 'hazardous',
-    WasteCategory.metal => 'metal',
+    WasteCategory.inorganicOther => 'inorganic_other',
+    WasteCategory.metal => 'metal_glass',
     WasteCategory.organic => 'organic',
-    WasteCategory.paperCarton => 'paper_carton',
+    WasteCategory.paperCarton => 'paper',
     WasteCategory.plastic => 'plastic',
-    WasteCategory.rubberTire => 'rubber_tire',
   };
 }
 
@@ -562,7 +581,9 @@ IconData? _iconFromName(String? name) {
     'inventory' => Icons.inventory_2_outlined,
     'block' => Icons.block,
     'place' => Icons.place_outlined,
-    'tire_repair' => Icons.tire_repair_outlined,
+    'layers' => Icons.layers_outlined,
+    'construction' => Icons.construction_outlined,
+    'local_shipping' => Icons.local_shipping_outlined,
     _ => null,
   };
 }
@@ -576,6 +597,12 @@ IconData _fallbackIcon(WasteCategory category, int index) {
       Icons.label_outline,
       Icons.shield_outlined,
       Icons.location_on_outlined,
+    ],
+    WasteCategory.inorganicOther => [
+      Icons.filter_alt_outlined,
+      Icons.health_and_safety_outlined,
+      Icons.inventory_2_outlined,
+      Icons.delete_outline_rounded,
     ],
     WasteCategory.metal => [
       Icons.search,
@@ -602,12 +629,6 @@ IconData _fallbackIcon(WasteCategory category, int index) {
       Icons.compress,
       Icons.recycling,
     ],
-    WasteCategory.rubberTire => [
-      Icons.tire_repair_outlined,
-      Icons.water_drop_outlined,
-      Icons.inventory_2_outlined,
-      Icons.location_on_outlined,
-    ],
   };
   return icons[index % icons.length];
 }
@@ -617,6 +638,12 @@ Color _fallbackIconBg(WasteCategory category, int index) {
     WasteCategory.hazardous => [
       const Color(0xFFFFE8E8),
       const Color(0xFFFFF2DE),
+      const Color(0xFFF2F6F4),
+      const Color(0xFFFFF2DE),
+      const Color(0xFFEAF2FF),
+      const Color(0xFFF2EFFA),
+    ],
+    WasteCategory.inorganicOther => [
       const Color(0xFFF2F6F4),
       const Color(0xFFFFF2DE),
       const Color(0xFFEAF2FF),
@@ -644,12 +671,6 @@ Color _fallbackIconBg(WasteCategory category, int index) {
     WasteCategory.plastic => [
       const Color(0xFFEAF2FF),
       const Color(0xFFF2F6F4),
-      const Color(0xFFFFF2DE),
-      const Color(0xFFF2EFFA),
-    ],
-    WasteCategory.rubberTire => [
-      const Color(0xFFF2F6F4),
-      const Color(0xFFEAF2FF),
       const Color(0xFFFFF2DE),
       const Color(0xFFF2EFFA),
     ],

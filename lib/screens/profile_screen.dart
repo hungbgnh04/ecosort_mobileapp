@@ -65,6 +65,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         email: user.email,
         photoUrl: user.photoUrl,
       );
+      await PointsService.instance.syncFromFirestore();
       if (!mounted) return;
       await _load();
       if (!mounted) return;
@@ -86,6 +87,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     setState(() => _googleActionLoading = true);
     try {
       await GoogleAccountService.instance.signOut();
+      await PointsService.instance.clearForSignedOut();
       await UserProfileService.instance.clearGoogleLink();
       if (!mounted) return;
       await _load();
