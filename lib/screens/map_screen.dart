@@ -50,6 +50,7 @@ class _MapScreenState extends State<MapScreen> {
   LocationPermission? _permission;
   List<_UiPoint> _points = const <_UiPoint>[];
   List<_UiPoint> _filtered = const <_UiPoint>[];
+  Future<void>? _loadFuture;
 
   @override
   void initState() {
@@ -69,7 +70,20 @@ class _MapScreenState extends State<MapScreen> {
     super.dispose();
   }
 
-  Future<void> _loadMapFlow() async {
+  Future<void> _loadMapFlow() {
+    final existing = _loadFuture;
+    if (existing != null) return existing;
+    final future = _loadMapFlowInternal();
+    _loadFuture = future;
+    future.whenComplete(() {
+      if (identical(_loadFuture, future)) {
+        _loadFuture = null;
+      }
+    });
+    return future;
+  }
+
+  Future<void> _loadMapFlowInternal() async {
     setState(() {
       _loading = true;
       _errorMessage = null;
@@ -85,7 +99,7 @@ class _MapScreenState extends State<MapScreen> {
       _loading = false;
     });
 
-    _applyWasteFilter(_selectedFilter, animateCamera: true);
+    _applyWasteFilter(_selectedFilter, animateCamera: true, force: true);
   }
 
   List<_UiPoint> _loadCollectionPoints() {
@@ -142,7 +156,8 @@ class _MapScreenState extends State<MapScreen> {
         return null;
       }
       return Geolocator.getCurrentPosition(
-          desiredAccuracy: LocationAccuracy.medium);
+        desiredAccuracy: LocationAccuracy.medium,
+      ).timeout(const Duration(seconds: 5));
     }
 
     if (permission == LocationPermission.deniedForever) {
@@ -158,17 +173,22 @@ class _MapScreenState extends State<MapScreen> {
       barrierDismissible: true,
       builder: (ctx) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-        title: const Text('Dùng vị trí của bạn',
-            style: TextStyle(fontWeight: FontWeight.w900)),
+        title: const Text(
+          'Dùng vị trí của bạn',
+          style: TextStyle(fontWeight: FontWeight.w900),
+        ),
         content: const Text(
-            'Cho phép truy cập vị trí để tìm điểm thu gom gần bạn nhất.'),
+          'Cho phép truy cập vị trí để tìm điểm thu gom gần bạn nhất.',
+        ),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Để sau')),
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Để sau'),
+          ),
           FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Cho phép')),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Cho phép'),
+          ),
         ],
       ),
     );
@@ -198,7 +218,8 @@ class _MapScreenState extends State<MapScreen> {
     }
 
     return Geolocator.getCurrentPosition(
-        desiredAccuracy: LocationAccuracy.medium);
+      desiredAccuracy: LocationAccuracy.medium,
+    ).timeout(const Duration(seconds: 5));
   }
 
   List<_UiPoint> _applyDistance(List<_UiPoint> input, LatLng center) {
@@ -216,18 +237,25 @@ class _MapScreenState extends State<MapScreen> {
         .toList(growable: false);
   }
 
-  void _applyWasteFilter(String filter, {bool animateCamera = false}) {
+  void _applyWasteFilter(
+    String filter, {
+    bool animateCamera = false,
+    bool force = false,
+  }) {
+    if (!force && _selectedFilter == filter && _filtered.isNotEmpty) return;
     final filtered = filter == 'all'
         ? _points
         : _points
-            .where((p) => p.supportedWasteTypes.contains(filter))
-            .toList(growable: false);
+              .where((p) => p.supportedWasteTypes.contains(filter))
+              .toList(growable: false);
 
     final sorted = filtered.toList()
       ..sort((a, b) {
-        final aMatch = widget.initialWasteType != null &&
+        final aMatch =
+            widget.initialWasteType != null &&
             a.supportedWasteTypes.contains(widget.initialWasteType);
-        final bMatch = widget.initialWasteType != null &&
+        final bMatch =
+            widget.initialWasteType != null &&
             b.supportedWasteTypes.contains(widget.initialWasteType);
         if (aMatch != bMatch) return aMatch ? -1 : 1;
         return a.distanceMeters.compareTo(b.distanceMeters);
@@ -236,8 +264,9 @@ class _MapScreenState extends State<MapScreen> {
     setState(() {
       _selectedFilter = filter;
       _filtered = sorted;
-      _recommendedPointId =
-          widget.highlightNearest && sorted.isNotEmpty ? sorted.first.id : null;
+      _recommendedPointId = widget.highlightNearest && sorted.isNotEmpty
+          ? sorted.first.id
+          : null;
       _selectedPointId = sorted.any((p) => p.id == _selectedPointId)
           ? _selectedPointId
           : (sorted.isNotEmpty ? sorted.first.id : null);
@@ -258,7 +287,8 @@ class _MapScreenState extends State<MapScreen> {
         position: LatLng(p.latitude, p.longitude),
         zIndexInt: selected ? 2 : (recommended ? 1 : 0),
         icon: BitmapDescriptor.defaultMarkerWithHue(
-            _markerHueForPoint(p, selected: selected, recommended: recommended)),
+          _markerHueForPoint(p, selected: selected, recommended: recommended),
+        ),
         infoWindow: InfoWindow(title: p.name, snippet: p.address),
         onTap: () {
           setState(() => _selectedPointId = p.id);
@@ -268,20 +298,28 @@ class _MapScreenState extends State<MapScreen> {
     }).toSet();
   }
 
-  double _markerHueForPoint(_UiPoint p,
-      {required bool selected, required bool recommended}) {
+  double _markerHueForPoint(
+    _UiPoint p, {
+    required bool selected,
+    required bool recommended,
+  }) {
     if (selected) return BitmapDescriptor.hueAzure;
     if (recommended) return BitmapDescriptor.hueViolet;
-    if (p.supportedWasteTypes.contains('hazardous')) { return BitmapDescriptor.hueRed; }
-    if (p.supportedWasteTypes.contains('battery_electronic')) { return BitmapDescriptor.hueOrange; }
-    if (p.supportedWasteTypes.contains('organic')) { return BitmapDescriptor.hueGreen; }
+    if (p.supportedWasteTypes.contains('hazardous')) {
+      return BitmapDescriptor.hueRed;
+    }
+    if (p.supportedWasteTypes.contains('battery_electronic')) {
+      return BitmapDescriptor.hueOrange;
+    }
+    if (p.supportedWasteTypes.contains('organic')) {
+      return BitmapDescriptor.hueGreen;
+    }
     return BitmapDescriptor.hueBlue;
   }
 
   Future<void> _focusOnPoint(_UiPoint point) async {
     await _controller?.animateCamera(
-      CameraUpdate.newLatLngZoom(
-          LatLng(point.latitude, point.longitude), 15.2),
+      CameraUpdate.newLatLngZoom(LatLng(point.latitude, point.longitude), 15.2),
     );
   }
 
@@ -333,11 +371,11 @@ class _MapScreenState extends State<MapScreen> {
         ? ''
         : '&origin=${_currentPosition!.latitude},${_currentPosition!.longitude}';
     final uri = Uri.parse(
-        'https://www.google.com/maps/dir/?api=1&destination=$destination$origin');
+      'https://www.google.com/maps/dir/?api=1&destination=$destination$origin',
+    );
     final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
     if (!opened && mounted) {
-      final fallback =
-          await launchUrl(uri, mode: LaunchMode.platformDefault);
+      final fallback = await launchUrl(uri, mode: LaunchMode.platformDefault);
       if (!fallback && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Không thể mở Google Maps.')),
@@ -375,7 +413,9 @@ class _MapScreenState extends State<MapScreen> {
         title: Text(widget.title),
         actions: [
           IconButton(
-            tooltip: _currentPosition != null ? 'Về vị trí của tôi' : 'Xác định vị trí',
+            tooltip: _currentPosition != null
+                ? 'Về vị trí của tôi'
+                : 'Xác định vị trí',
             onPressed: _isLocating ? null : _centerToUserLocation,
             icon: _isLocating
                 ? const SizedBox(
@@ -447,27 +487,40 @@ class _MapScreenState extends State<MapScreen> {
                 elevation: 3,
                 shadowColor: Colors.black.withValues(alpha: 0.12),
                 child: Padding(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 10,
+                  ),
                   child: Row(
                     children: [
-                      const Icon(Icons.location_off_rounded,
-                          size: 18, color: Colors.orange),
+                      const Icon(
+                        Icons.location_off_rounded,
+                        size: 18,
+                        color: Colors.orange,
+                      ),
                       const SizedBox(width: 8),
                       Expanded(
-                          child: Text(_errorMessage!,
-                              style: const TextStyle(
-                                  fontSize: 12.5, fontWeight: FontWeight.w600))),
+                        child: Text(
+                          _errorMessage!,
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
                       if (_permission == LocationPermission.deniedForever)
                         GestureDetector(
                           onTap: _openPermissionSettings,
                           child: const Padding(
                             padding: EdgeInsets.only(left: 8),
-                            child: Text('Cài đặt',
-                                style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w800,
-                                    color: Color(0xFF2D1676))),
+                            child: Text(
+                              'Cài đặt',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w800,
+                                color: Color(0xFF2D1676),
+                              ),
+                            ),
                           ),
                         ),
                     ],
@@ -501,8 +554,9 @@ class _MapScreenState extends State<MapScreen> {
               return Container(
                 decoration: BoxDecoration(
                   color: Colors.white,
-                  borderRadius:
-                      const BorderRadius.vertical(top: Radius.circular(22)),
+                  borderRadius: const BorderRadius.vertical(
+                    top: Radius.circular(22),
+                  ),
                   boxShadow: [
                     BoxShadow(
                       color: Colors.black.withValues(alpha: 0.10),
@@ -513,8 +567,7 @@ class _MapScreenState extends State<MapScreen> {
                 ),
                 child: ListView(
                   controller: scrollController,
-                  padding:
-                      const EdgeInsets.fromLTRB(14, 0, 14, 20),
+                  padding: const EdgeInsets.fromLTRB(14, 0, 14, 20),
                   children: [
                     // Drag handle
                     Center(
@@ -543,8 +596,11 @@ class _MapScreenState extends State<MapScreen> {
                               color: green.withValues(alpha: 0.12),
                               borderRadius: BorderRadius.circular(12),
                             ),
-                            child: const Icon(Icons.place_rounded,
-                                color: Color(0xFF2D1676), size: 20),
+                            child: const Icon(
+                              Icons.place_rounded,
+                              color: Color(0xFF2D1676),
+                              size: 20,
+                            ),
                           ),
                           const SizedBox(width: 10),
                           Expanded(
@@ -554,16 +610,19 @@ class _MapScreenState extends State<MapScreen> {
                                 Text(
                                   '${_filtered.length} điểm thu gom',
                                   style: const TextStyle(
-                                      fontWeight: FontWeight.w900, fontSize: 15),
+                                    fontWeight: FontWeight.w900,
+                                    fontSize: 15,
+                                  ),
                                 ),
                                 Text(
                                   _currentPosition != null
                                       ? 'Sắp xếp theo khoảng cách gần nhất'
                                       : 'Bật GPS để sắp xếp theo khoảng cách',
                                   style: const TextStyle(
-                                      fontSize: 12,
-                                      color: Color(0xFF6B7280),
-                                      fontWeight: FontWeight.w600),
+                                    fontSize: 12,
+                                    color: Color(0xFF6B7280),
+                                    fontWeight: FontWeight.w600,
+                                  ),
                                 ),
                               ],
                             ),
@@ -572,8 +631,7 @@ class _MapScreenState extends State<MapScreen> {
                             const SizedBox(
                               width: 18,
                               height: 18,
-                              child:
-                                  CircularProgressIndicator(strokeWidth: 2),
+                              child: CircularProgressIndicator(strokeWidth: 2),
                             ),
                         ],
                       ),
@@ -594,19 +652,21 @@ class _MapScreenState extends State<MapScreen> {
                       if (selected != null) ...[
                         _DetailCard(
                           point: selected,
-                          distanceLabel:
-                              _distanceLabel(selected.distanceMeters),
-                          isRecommended:
-                              selected.id == _recommendedPointId,
+                          distanceLabel: _distanceLabel(
+                            selected.distanceMeters,
+                          ),
+                          isRecommended: selected.id == _recommendedPointId,
                           onDirections: () => _openDirections(selected),
                           onTapPhone: selected.phone == null
                               ? null
                               : () async {
-                                  final uri =
-                                      Uri.parse('tel:${selected.phone}');
-                                  await launchUrl(uri,
-                                      mode: LaunchMode
-                                          .externalApplication);
+                                  final uri = Uri.parse(
+                                    'tel:${selected.phone}',
+                                  );
+                                  await launchUrl(
+                                    uri,
+                                    mode: LaunchMode.externalApplication,
+                                  );
                                 },
                         ),
                         const SizedBox(height: 10),
@@ -618,8 +678,7 @@ class _MapScreenState extends State<MapScreen> {
                           point: p,
                           selected: p.id == _selectedPointId,
                           recommended: p.id == _recommendedPointId,
-                          distanceLabel:
-                              _distanceLabel(p.distanceMeters),
+                          distanceLabel: _distanceLabel(p.distanceMeters),
                           onTap: () {
                             setState(() => _selectedPointId = p.id);
                             _focusOnPoint(p);
@@ -644,8 +703,11 @@ class _FilterChip extends StatelessWidget {
   final bool selected;
   final VoidCallback onTap;
 
-  const _FilterChip(
-      {required this.label, required this.selected, required this.onTap});
+  const _FilterChip({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -654,15 +716,12 @@ class _FilterChip extends StatelessWidget {
       onTap: onTap,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 180),
-        padding:
-            const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
         decoration: BoxDecoration(
           color: selected ? green : Colors.white,
           borderRadius: BorderRadius.circular(999),
           border: Border.all(
-            color: selected
-                ? green
-                : Colors.black.withValues(alpha: 0.12),
+            color: selected ? green : Colors.black.withValues(alpha: 0.12),
           ),
           boxShadow: [
             BoxShadow(
@@ -677,7 +736,7 @@ class _FilterChip extends StatelessWidget {
           style: TextStyle(
             fontWeight: FontWeight.w800,
             fontSize: 12.5,
-            color: selected ? Colors.black87 : const Color(0xFF374151),
+            color: selected ? Colors.white : const Color(0xFF374151),
           ),
         ),
       ),
@@ -838,23 +897,30 @@ class _ListItem extends StatelessWidget {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
-                              fontWeight: FontWeight.w800, fontSize: 13.5),
+                            fontWeight: FontWeight.w800,
+                            fontSize: 13.5,
+                          ),
                         ),
                       ),
                       if (recommended) ...[
                         const SizedBox(width: 6),
                         Container(
                           padding: const EdgeInsets.symmetric(
-                              horizontal: 7, vertical: 2),
+                            horizontal: 7,
+                            vertical: 2,
+                          ),
                           decoration: BoxDecoration(
                             color: green.withValues(alpha: 0.15),
                             borderRadius: BorderRadius.circular(999),
                           ),
-                          child: const Text('Gần nhất',
-                              style: TextStyle(
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w800,
-                                  color: Color(0xFF2D1676))),
+                          child: const Text(
+                            'Gần nhất',
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w800,
+                              color: Color(0xFF2D1676),
+                            ),
+                          ),
                         ),
                       ],
                     ],
@@ -865,33 +931,43 @@ class _ListItem extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
-                        fontSize: 11.5,
-                        color: Color(0xFF6B7280),
-                        fontWeight: FontWeight.w600),
+                      fontSize: 11.5,
+                      color: Color(0xFF6B7280),
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ],
               ),
             ),
             const SizedBox(width: 8),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Text(
-                  distanceLabel,
-                  style: TextStyle(
+            SizedBox(
+              width: 82,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text(
+                    distanceLabel,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
                       fontWeight: FontWeight.w800,
                       fontSize: 13,
-                      color: selected ? green : Colors.black87),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  point.hours,
-                  style: const TextStyle(
+                      color: selected ? green : Colors.black87,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    point.hours,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
                       fontSize: 10,
                       color: Color(0xFF9CA3AF),
-                      fontWeight: FontWeight.w600),
-                ),
-              ],
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ],
         ),
@@ -901,10 +977,50 @@ class _ListItem extends StatelessWidget {
 
   static IconData _iconForWasteTypes(List<String> types) {
     if (types.contains('hazardous')) return Icons.warning_amber_rounded;
-    if (types.contains('battery_electronic')) return Icons.battery_charging_full_rounded;
+    if (types.contains('battery_electronic')) {
+      return Icons.battery_charging_full_rounded;
+    }
     if (types.contains('organic')) return Icons.eco_rounded;
     if (types.contains('recyclable')) return Icons.recycling_rounded;
     return Icons.place_rounded;
+  }
+}
+
+class _InfoChipLine extends StatelessWidget {
+  final IconData icon;
+  final String text;
+  final bool emphasized;
+
+  const _InfoChipLine({
+    required this.icon,
+    required this.text,
+    this.emphasized = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 14, color: const Color(0xFF6B7280)),
+        const SizedBox(width: 4),
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 220),
+          child: Text(
+            text,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 12.5,
+              fontWeight: emphasized ? FontWeight.w700 : FontWeight.w600,
+              color: emphasized
+                  ? const Color(0xFF374151)
+                  : const Color(0xFF6B7280),
+            ),
+          ),
+        ),
+      ],
+    );
   }
 }
 
@@ -939,68 +1055,78 @@ class _DetailCard extends StatelessWidget {
           Row(
             children: [
               Expanded(
-                child: Text(point.name,
-                    style: const TextStyle(
-                        fontWeight: FontWeight.w900, fontSize: 16)),
+                child: Text(
+                  point.name,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w900,
+                    fontSize: 16,
+                  ),
+                ),
               ),
               if (isRecommended) ...[
                 const SizedBox(width: 8),
                 Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
                   decoration: BoxDecoration(
                     color: green.withValues(alpha: 0.20),
                     borderRadius: BorderRadius.circular(999),
                   ),
-                  child: const Text('📍 Gần nhất',
-                      style: TextStyle(
-                          fontWeight: FontWeight.w800,
-                          fontSize: 12,
-                          color: Color(0xFF2D1676))),
+                  child: const Text(
+                    '📍 Gần nhất',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 12,
+                      color: Color(0xFF2D1676),
+                    ),
+                  ),
                 ),
               ],
             ],
           ),
           const SizedBox(height: 6),
-          Row(
+          Wrap(
+            spacing: 12,
+            runSpacing: 4,
             children: [
-              const Icon(Icons.access_time_rounded,
-                  size: 14, color: Color(0xFF6B7280)),
-              const SizedBox(width: 4),
-              Text(point.hours,
-                  style: const TextStyle(
-                      fontSize: 12.5,
-                      color: Color(0xFF6B7280),
-                      fontWeight: FontWeight.w600)),
-              const SizedBox(width: 12),
-              const Icon(Icons.straighten_rounded,
-                  size: 14, color: Color(0xFF6B7280)),
-              const SizedBox(width: 4),
-              Text(distanceLabel,
-                  style: const TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w700,
-                      color: Color(0xFF374151))),
-            ],
-          ),
-          const SizedBox(height: 4),
-          Row(
-            children: [
-              const Icon(Icons.location_on_rounded,
-                  size: 14, color: Color(0xFF6B7280)),
-              const SizedBox(width: 4),
-              Expanded(
-                child: Text(point.address,
-                    style: const TextStyle(
-                        fontSize: 12.5, fontWeight: FontWeight.w600)),
+              _InfoChipLine(icon: Icons.access_time_rounded, text: point.hours),
+              _InfoChipLine(
+                icon: Icons.straighten_rounded,
+                text: distanceLabel,
+                emphasized: true,
               ),
             ],
           ),
           const SizedBox(height: 4),
           Row(
             children: [
-              const Icon(Icons.recycling_rounded,
-                  size: 14, color: Color(0xFF6B7280)),
+              const Icon(
+                Icons.location_on_rounded,
+                size: 14,
+                color: Color(0xFF6B7280),
+              ),
+              const SizedBox(width: 4),
+              Expanded(
+                child: Text(
+                  point.address,
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Row(
+            children: [
+              const Icon(
+                Icons.recycling_rounded,
+                size: 14,
+                color: Color(0xFF6B7280),
+              ),
               const SizedBox(width: 4),
               Expanded(
                 child: Text(
@@ -1008,7 +1134,10 @@ class _DetailCard extends StatelessWidget {
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                      fontSize: 12, color: Color(0xFF6B7280), fontWeight: FontWeight.w600),
+                    fontSize: 12,
+                    color: Color(0xFF6B7280),
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
             ],
@@ -1023,11 +1152,14 @@ class _DetailCard extends StatelessWidget {
                     backgroundColor: green,
                     foregroundColor: Colors.white,
                     shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12)),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
                   ),
                   icon: const Icon(Icons.directions_rounded, size: 18),
-                  label: const Text('Chỉ đường',
-                      style: TextStyle(fontWeight: FontWeight.w800)),
+                  label: const Text(
+                    'Chỉ đường',
+                    style: TextStyle(fontWeight: FontWeight.w800),
+                  ),
                 ),
               ),
               if (onTapPhone != null) ...[
@@ -1037,11 +1169,14 @@ class _DetailCard extends StatelessWidget {
                   style: OutlinedButton.styleFrom(
                     side: BorderSide(color: green.withValues(alpha: 0.5)),
                     shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12)),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
                   ),
                   icon: const Icon(Icons.call_rounded, size: 18),
-                  label: const Text('Gọi',
-                      style: TextStyle(fontWeight: FontWeight.w800)),
+                  label: const Text(
+                    'Gọi',
+                    style: TextStyle(fontWeight: FontWeight.w800),
+                  ),
                 ),
               ],
             ],

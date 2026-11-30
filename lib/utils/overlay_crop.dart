@@ -4,10 +4,11 @@ import 'dart:ui';
 /// Map overlay rect (in screen/widget coordinates) to rect in captured image coordinates.
 /// Assumes the preview is displayed with BoxFit.cover (common for CameraPreview full-screen).
 Rect mapOverlayToImageRect({
-  required Size widgetSize,     // size of CameraPreview widget on screen
-  required Size previewSize,    // camera preview stream size (from controller.value.previewSize)
-  required Size imageSize,      // captured JPEG decoded size (w,h)
-  required Rect overlayRect,    // overlay rect in widget coordinates
+  required Size widgetSize, // size of CameraPreview widget on screen
+  required Size
+  previewSize, // camera preview stream size (from controller.value.previewSize)
+  required Size imageSize, // captured JPEG decoded size (w,h)
+  required Rect overlayRect, // overlay rect in widget coordinates
 }) {
   // Step 1: previewSize is usually landscape; normalize orientation so it matches widget orientation
   // If widget is portrait but preview is landscape, swap.
@@ -20,7 +21,10 @@ Rect mapOverlayToImageRect({
   }
 
   // Step 2: BoxFit.cover scaling (preview -> widget)
-  final double scale = max(widgetSize.width / p.width, widgetSize.height / p.height);
+  final double scale = max(
+    widgetSize.width / p.width,
+    widgetSize.height / p.height,
+  );
 
   final double displayedW = p.width * scale;
   final double displayedH = p.height * scale;
@@ -41,8 +45,15 @@ Rect mapOverlayToImageRect({
   final Rect clamped = Rect.fromLTWH(
     overlayInPreview.left.clamp(0.0, p.width.toDouble()),
     overlayInPreview.top.clamp(0.0, p.height.toDouble()),
-    min(overlayInPreview.width, p.width.toDouble() - overlayInPreview.left.clamp(0.0, p.width.toDouble())),
-    min(overlayInPreview.height, p.height.toDouble() - overlayInPreview.top.clamp(0.0, p.height.toDouble())),
+    min(
+      overlayInPreview.width,
+      p.width.toDouble() - overlayInPreview.left.clamp(0.0, p.width.toDouble()),
+    ),
+    min(
+      overlayInPreview.height,
+      p.height.toDouble() -
+          overlayInPreview.top.clamp(0.0, p.height.toDouble()),
+    ),
   );
 
   // Step 4: Map preview coords -> image coords

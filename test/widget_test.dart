@@ -10,12 +10,12 @@ import 'package:ecosort/screens/login_screen.dart';
 import 'package:flutter/material.dart';
 
 void main() {
-  testWidgets('Login screen renders required Google auth UI', (WidgetTester tester) async {
-    await tester.pumpWidget(
-      const MaterialApp(home: LoginScreen()),
-    );
+  testWidgets('Login screen renders required Google auth UI', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(const MaterialApp(home: LoginScreen()));
 
-    expect(find.text('Đăng nhập Google'), findsOneWidget);
+    expect(find.text('Đăng nhập ECOMeSort'), findsOneWidget);
     expect(find.text('Tiếp tục với Google'), findsOneWidget);
   });
 }

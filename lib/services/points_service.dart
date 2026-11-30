@@ -18,18 +18,22 @@ class PointsEvent {
   });
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'title': title,
-        'points': points,
-        'at': at.toIso8601String(),
-      };
+    'id': id,
+    'title': title,
+    'points': points,
+    'at': at.toIso8601String(),
+  };
 
   static PointsEvent fromJson(Map<String, dynamic> j) => PointsEvent(
-        id: (j['id'] ?? '').toString(),
-        title: (j['title'] ?? '').toString(),
-        points: (j['points'] ?? 0) is int ? j['points'] as int : int.tryParse('${j['points']}') ?? 0,
-        at: DateTime.tryParse((j['at'] ?? '').toString()) ?? DateTime.fromMillisecondsSinceEpoch(0),
-      );
+    id: (j['id'] ?? '').toString(),
+    title: (j['title'] ?? '').toString(),
+    points: (j['points'] ?? 0) is int
+        ? j['points'] as int
+        : int.tryParse('${j['points']}') ?? 0,
+    at:
+        DateTime.tryParse((j['at'] ?? '').toString()) ??
+        DateTime.fromMillisecondsSinceEpoch(0),
+  );
 }
 
 /// Simple local points / gamification.
@@ -45,6 +49,7 @@ class PointsService {
   static const _kHistory = 'points_history_v1';
   static const _kStreakCount = 'points_streak_count_v1';
   static const _kStreakDay = 'points_streak_day_v1';
+  static const _kAccountUid = 'points_account_uid_v1';
 
   String _todayKey() {
     final now = DateTime.now();
@@ -54,7 +59,8 @@ class PointsService {
     return '$y-$m-$d';
   }
 
-  String _completedKey(String guideId) => 'points_completed_${guideId}_${_todayKey()}';
+  String _completedKey(String guideId) =>
+      'points_completed_${guideId}_${_todayKey()}';
 
   String _dayKey(DateTime dt) {
     final y = dt.year.toString().padLeft(4, '0');
@@ -92,7 +98,11 @@ class PointsService {
     int next = 1;
     final lastDt = last == null ? null : _parseDayKey(last);
     if (lastDt != null) {
-      final yesterday = DateTime(now.year, now.month, now.day).subtract(const Duration(days: 1));
+      final yesterday = DateTime(
+        now.year,
+        now.month,
+        now.day,
+      ).subtract(const Duration(days: 1));
       if (_dayKey(yesterday) == last) {
         next = current <= 0 ? 1 : current + 1;
       }
@@ -106,6 +116,32 @@ class PointsService {
     return prefs.getInt(_kTotalPoints) ?? 0;
   }
 
+  Future<void> cacheTotal(int total) async {
+    if (total < 0) return;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt(_kTotalPoints, total);
+  }
+
+  Future<void> _clearCachedPoints(SharedPreferences prefs) async {
+    final completedKeys = prefs
+        .getKeys()
+        .where((key) => key.startsWith('points_completed_'))
+        .toList(growable: false);
+    for (final key in completedKeys) {
+      await prefs.remove(key);
+    }
+    await prefs.remove(_kTotalPoints);
+    await prefs.remove(_kHistory);
+    await prefs.remove(_kStreakCount);
+    await prefs.remove(_kStreakDay);
+  }
+
+  Future<void> clearForSignedOut() async {
+    final prefs = await SharedPreferences.getInstance();
+    await _clearCachedPoints(prefs);
+    await prefs.remove(_kAccountUid);
+  }
+
   Future<List<PointsEvent>> getHistory({int limit = 30}) async {
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getString(_kHistory);
@@ -115,7 +151,11 @@ class PointsService {
       if (arr is! List) return const [];
       final events = arr
           .whereType<Map>()
-          .map((m) => PointsEvent.fromJson(m.map((k, v) => MapEntry(k.toString(), v))))
+          .map(
+            (m) => PointsEvent.fromJson(
+              m.map((k, v) => MapEntry(k.toString(), v)),
+            ),
+          )
           .toList();
       events.sort((a, b) => b.at.compareTo(a.at));
       if (events.length > limit) return events.take(limit).toList();
@@ -141,7 +181,7 @@ class PointsService {
     String? title,
   }) async {
     final prefs = await SharedPreferences.getInstance();
-        final currentTotal = prefs.getInt(_kTotalPoints) ?? 0;
+    final currentTotal = prefs.getInt(_kTotalPoints) ?? 0;
     if (points <= 0) {
       return (0, currentTotal);
     }
@@ -179,9 +219,20 @@ class PointsService {
     try {
       final uid = await RewardsFirestoreService.instance.currentUid();
       if (uid == null || uid.isEmpty) return;
-      final summary = await RewardsFirestoreService.instance.getUserSummary(uid);
-      if (summary.totalPoints <= 0) return;
+      final summary = await RewardsFirestoreService.instance.getUserSummary(
+        uid,
+      );
       final prefs = await SharedPreferences.getInstance();
+      final cachedUid = prefs.getString(_kAccountUid);
+      final accountChanged = cachedUid != uid;
+
+      if (accountChanged) {
+        await _clearCachedPoints(prefs);
+        await prefs.setString(_kAccountUid, uid);
+        await prefs.setInt(_kTotalPoints, summary.totalPoints);
+        return;
+      }
+
       final local = prefs.getInt(_kTotalPoints) ?? 0;
       // Take the higher value — local might have offline activity not yet synced.
       if (summary.totalPoints > local) {
@@ -209,12 +260,28 @@ class PointsService {
     await prefs.setInt(_kTotalPoints, nextTotal);
     await _updateStreakOnAward(DateTime.now());
     await _appendHistory(
-      PointsEvent(
-        id: id,
-        title: title,
-        points: points,
-        at: DateTime.now(),
-      ),
+      PointsEvent(id: id, title: title, points: points, at: DateTime.now()),
+    );
+    return (points, nextTotal);
+  }
+
+  /// Spend points in a reward/redemption flow and keep local history consistent.
+  /// Returns (spentPoints, newTotal). If points are insufficient, spentPoints is 0.
+  Future<(int spent, int total)> spendPoints({
+    required String id,
+    required String title,
+    required int points,
+  }) async {
+    final prefs = await SharedPreferences.getInstance();
+    final currentTotal = prefs.getInt(_kTotalPoints) ?? 0;
+    if (points <= 0 || currentTotal < points) {
+      return (0, currentTotal);
+    }
+
+    final nextTotal = currentTotal - points;
+    await prefs.setInt(_kTotalPoints, nextTotal);
+    await _appendHistory(
+      PointsEvent(id: id, title: title, points: -points, at: DateTime.now()),
     );
     return (points, nextTotal);
   }

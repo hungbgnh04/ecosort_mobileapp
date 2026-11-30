@@ -21,10 +21,7 @@ class GoogleAccountService {
   static final GoogleAccountService instance = GoogleAccountService._();
 
   final GoogleSignIn _googleSignIn = GoogleSignIn(
-    scopes: const <String>[
-      'email',
-      'profile',
-    ],
+    scopes: const <String>['email', 'profile'],
   );
 
   final ValueNotifier<GoogleSignInAccount?> currentUser =

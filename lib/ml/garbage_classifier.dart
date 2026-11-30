@@ -1,8 +1,6 @@
 import 'dart:math';
-import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart' show rootBundle;
 import 'package:image/image.dart' as img;
 import 'package:flutter_onnxruntime/flutter_onnxruntime.dart';
 
@@ -24,7 +22,7 @@ class GarbageClassifier {
   GarbageClassifier._();
   static final GarbageClassifier instance = GarbageClassifier._();
 
-  static const String _modelAssetPath = 'assets/models/ecosort_transport_model.onnx';
+  static const String _modelAssetPath = 'assets/models/last.onnx';
 
   /// Nếu ONNX của bạn export theo NCHW (thường là vậy với Ultralytics), để true.
   /// Nếu model ONNX là NHWC, set false.
@@ -37,29 +35,32 @@ class GarbageClassifier {
   late String _outputName;
 
   // Input model
-  int _inH = 224;
-  int _inW = 224;
-  int _inC = 3;
-  bool _isNchw = _defaultIsNchw;
+  final int _inH = 224;
+  final int _inW = 224;
+  final int _inC = 3;
+  final bool _isNchw = _defaultIsNchw;
 
-  // Output classes — thứ tự alphabetical theo folder dataset Kaggle:
-  // hazardous(0), metal(1), organic(2), paper_carton(3), plastic(4), rubber_tire(5)
-  static const List<String> keys = [
+  // Output order from assets/models/last.onnx metadata.
+  static const List<String> modelClassNames = [
     'hazardous',
-    'metal',
+    'inorganic_other',
+    'metal_glass',
     'organic',
-    'paper_carton',
+    'paper',
     'plastic',
-    'rubber_tire',
   ];
+
+  static const List<String> keys = modelClassNames;
+
+  static const List<String> guideKeys = modelClassNames;
 
   static const List<String> labelsVi = [
     'Rác nguy hại',
-    'Kim loại',
+    'Rác vô cơ khác',
+    'Kim loại / Thủy tinh',
     'Rác hữu cơ',
-    'Giấy / Carton',
+    'Giấy',
     'Rác nhựa',
-    'Cao su / Lốp xe',
   ];
 
   Future<void> load() async {
@@ -69,10 +70,16 @@ class GarbageClassifier {
     _session = await _ort.createSessionFromAsset(_modelAssetPath);
 
     // Names from model
-    _inputName = _session!.inputNames.isNotEmpty ? _session!.inputNames.first : 'images';
-    _outputName = _session!.outputNames.isNotEmpty ? _session!.outputNames.first : _session!.outputNames.first;
+    _inputName = _session!.inputNames.isNotEmpty
+        ? _session!.inputNames.first
+        : 'images';
+    _outputName = _session!.outputNames.isNotEmpty
+        ? _session!.outputNames.first
+        : _session!.outputNames.first;
 
-    debugPrint('[EcoSort][ONNX] session ready: input=$_inputName output=$_outputName layout=${_isNchw ? "NCHW" : "NHWC"}');
+    debugPrint(
+      '[EcoSort][ONNX] session ready: input=$_inputName output=$_outputName layout=${_isNchw ? "NCHW" : "NHWC"}',
+    );
   }
 
   Future<void> dispose() async {
@@ -167,7 +174,9 @@ class GarbageClassifier {
         if (v is num) {
           flat.add(v.toDouble());
         } else if (v is List) {
-          for (final e in v) flatten(e);
+          for (final e in v) {
+            flatten(e);
+          }
         }
       }
 
@@ -186,21 +195,46 @@ class GarbageClassifier {
     if (decoded0 == null) throw Exception('Không decode được ảnh.');
 
     final baked = img.bakeOrientation(decoded0);
-    final resized = img.copyResize(baked, width: _inW, height: _inH);
+    return predictProbsFromDecodedImage(baked);
+  }
 
+  Future<List<double>> predictProbsFromDecodedImage(img.Image image) async {
+    await load();
+
+    final resized = img.copyResize(image, width: _inW, height: _inH);
     final input = _buildInputFromRgbImage(resized);
     final raw = await _run(input);
 
     if (kDebugMode) {
       final sum = raw.fold<double>(0, (a, b) => a + b);
-      debugPrint('[EcoSort][ONNX] raw(len=${raw.length}, sum=${sum.toStringAsFixed(4)})');
+      debugPrint(
+        '[EcoSort][ONNX] raw(len=${raw.length}, sum=${sum.toStringAsFixed(4)})',
+      );
     }
 
     final probs = _looksLikeProbs(raw) ? raw : _softmax(raw);
 
     // Clamp về 6 class nếu output dài hơn
-    final out = probs.length > labelsVi.length ? probs.sublist(0, labelsVi.length) : probs;
+    final out = probs.length > labelsVi.length
+        ? probs.sublist(0, labelsVi.length)
+        : probs;
     return out;
+  }
+
+  Future<GarbagePrediction> predictFromDecodedImage(img.Image image) async {
+    final probs = await predictProbsFromDecodedImage(image);
+
+    int best = 0;
+    for (int i = 1; i < probs.length; i++) {
+      if (probs[i] > probs[best]) best = i;
+    }
+
+    return GarbagePrediction(
+      index: best,
+      label: best < labelsVi.length ? labelsVi[best] : 'Unknown',
+      confidence: probs[best],
+      probs: probs,
+    );
   }
 
   Future<GarbagePrediction> predictFromImageBytes(Uint8List bytes) async {
@@ -220,7 +254,11 @@ class GarbageClassifier {
   }
 
   /// Preview grayscale (Y plane) – vẫn chạy được nhưng chỉ để gating nhanh.
-  Future<GarbagePrediction> predictFromPreviewGray(Uint8List yPlane, int srcW, int srcH) async {
+  Future<GarbagePrediction> predictFromPreviewGray(
+    Uint8List yPlane,
+    int srcW,
+    int srcH,
+  ) async {
     await load();
 
     // Build a fake RGB image from grayscale
@@ -238,7 +276,9 @@ class GarbageClassifier {
     final input = _buildInputFromRgbImage(rgb);
     final raw = await _run(input);
     final probs = _looksLikeProbs(raw) ? raw : _softmax(raw);
-    final out = probs.length > labelsVi.length ? probs.sublist(0, labelsVi.length) : probs;
+    final out = probs.length > labelsVi.length
+        ? probs.sublist(0, labelsVi.length)
+        : probs;
 
     int best = 0;
     for (int i = 1; i < out.length; i++) {
@@ -262,7 +302,7 @@ class GarbageClassifier {
 
     final entries = List<MapEntry<int, double>>.generate(
       probs.length,
-          (i) => MapEntry(i, probs[i]),
+      (i) => MapEntry(i, probs[i]),
     );
 
     entries.sort((a, b) => b.value.compareTo(a.value));

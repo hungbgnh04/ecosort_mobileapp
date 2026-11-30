@@ -1,0 +1,1014 @@
+KE HOACH VIET BAO CAO TOT NGHIEP DU AN ECOSORT
+=================================================
+
+Muc tieu: Xay dung ke hoach chi tiet de viet bao cao do an tot nghiep cho du an ECOSort voi yeu cau toi thieu 70 trang.
+Dinh huong: Dua tren cau truc bao cao mau DATN_TA.docx va code moi nhat tren branch datn-server-client.
+
+Ten de tai de xuat
+------------------
+Tieng Anh:
+Developing an AI-Powered Mobile Application for Waste Classification and Community-Based Waste Sorting Support
+
+Tieng Viet:
+Xay dung ung dung di dong ung dung tri tue nhan tao ho tro phan loai rac thai va ket noi cong dong bao ve moi truong
+
+Tong quan phan bo so trang
+--------------------------
+Bao cao nen duoc viet theo muc tieu 85-100 trang de dam bao vuot yeu cau toi thieu 70 trang sau khi can le, chen hinh anh, bang bieu va tai lieu tham khao.
+
+1. Trang bia, loi cam on, loi mo dau, muc luc: 6-8 trang
+2. Introduction: 5-6 trang
+3. Chapter 1 - Overview of the Study: 10-12 trang
+4. Chapter 2 - Theoretical Foundations and Technology Background: 14-16 trang
+5. Chapter 3 - System Analysis and Design: 18-20 trang
+6. Chapter 4 - Implementation, Integration, Testing and Evaluation: 22-25 trang
+7. Conclusion and Future Work: 5-7 trang
+8. References and Appendices: 5-8 trang
+
+Tong du kien: 85-100 trang.
+
+=================================================
+ACKNOWLEDGEMENTS
+=================================================
+
+Do dai de xuat: 1 trang.
+
+Noi dung can viet:
+- Cam on Ban Giam hieu nha truong.
+- Cam on Khoa Cong nghe thong tin.
+- Cam on giang vien huong dan.
+- Cam on gia dinh, ban be da ho tro trong qua trinh thuc hien.
+- Neu ro rang bao cao con han che ve thoi gian, kinh nghiem va mong nhan duoc gop y tu hoi dong.
+
+=================================================
+PREFACE
+=================================================
+
+Do dai de xuat: 1-2 trang.
+
+Noi dung chinh:
+- Rac thai sinh hoat o Viet Nam ngay cang gia tang.
+- Viec phan loai rac tai nguon con gap nhieu kho khan.
+- Nguoi dung thuong khong biet rac nao la huu co, nhua, giay, kim loai/thuy tinh, nguy hai hay rac vo co khac.
+- Phan loai sai gay kho khan cho tai che va xu ly moi truong.
+- Smartphone la thiet bi pho bien, co camera va co kha nang chay AI hoac goi API.
+- ECOSort duoc xay dung nhu mot ung dung di dong ket hop AI, huong dan phan loai, diem thuong, ban do diem thu gom va hoi nhom cong dong.
+
+=================================================
+INTRODUCTION
+=================================================
+
+Do dai de xuat: 5-6 trang.
+
+1. Rationale for the Topic
+--------------------------
+Noi dung can viet:
+- Phan loai rac tai nguon la mot yeu cau thuc tien quan trong trong bao ve moi truong.
+- Nguoi dung pho thong thuong gap kho khan khi nhan biet loai rac va cach xu ly dung.
+- Cac loai rac nhu pin, bong den, dau thai, thiet bi dien tu nho can co huong dan rieng vi co tinh nguy hai.
+- Smartphone co camera, kha nang xu ly anh va kha nang ket noi Internet, phu hop de xay dung ung dung ho tro phan loai rac.
+- AI, dac biet la cac mo hinh phan loai anh dua tren CNN/YOLO, co the ho tro nhan dien rac nhanh hon.
+- ECOSort khong chi dung AI de phan loai rac ma con ket hop huong dan xu ly, diem thuong, ban do diem thu gom va module hoi nhom.
+
+2. Research Objectives
+----------------------
+Muc tieu tong quat:
+Xay dung ung dung di dong ECOSort ho tro nhan dien va phan loai rac bang AI, cung cap huong dan xu ly, diem thuong, ban do diem thu gom va module hoi nhom cong dong.
+
+Muc tieu cu the:
+1. Xay dung mo hinh AI phan loai rac thanh 6 nhom chinh.
+2. Tich hop mo hinh ONNX vao ung dung Flutter.
+3. Thiet ke giao dien scan, crop va hien thi ket qua phan loai.
+4. Xay dung he thong huong dan xu ly rac theo tung loai.
+5. Xay dung backend Spring Boot va SQL Server cho hoi nhom, bai viet, su kien, diem thuong.
+6. Tich hop dang nhap Google/Firebase profile.
+7. Kiem thu chuc nang va danh gia kha nang ung dung thuc te.
+
+3. Research Object and Scope
+----------------------------
+Doi tuong nghien cuu:
+- Ung dung AI trong phan loai rac thai sinh hoat tren thiet bi di dong.
+- He thong mobile app ket hop backend cong dong va co che gamification.
+
+Pham vi nghien cuu:
+- Tap trung vao 6 nhom rac:
+  1. organic
+  2. plastic
+  3. paper
+  4. metal_glass
+  5. hazardous
+  6. inorganic_other
+- Khong di sau vao xu ly rac cong nghiep quy mo lon.
+- Khong trien khai IoT thung rac thong minh.
+- Khong ket noi truc tiep voi he thong logistics thu gom rac ngoai doi.
+
+4. Research Methodology
+-----------------------
+Cac phuong phap su dung:
+1. Nghien cuu ly thuyet:
+   - AI classification
+   - CNN
+   - YOLO
+   - ONNX
+   - Flutter
+   - REST API
+   - Spring Boot
+   - SQL Server
+2. Phan tich va thiet ke he thong:
+   - Thiet ke mobile app.
+   - Thiet ke backend.
+   - Thiet ke database.
+3. Thuc nghiem:
+   - Chuan bi dataset.
+   - Train/export model.
+   - Tich hop model vao app.
+4. Kiem thu:
+   - Test scan.
+   - Test guide.
+   - Test map.
+   - Test community.
+   - Test reward.
+5. Danh gia:
+   - Danh gia do chinh xac mo hinh.
+   - Danh gia UX.
+   - Danh gia do on dinh API.
+
+=================================================
+CHAPTER 1: OVERVIEW OF THE STUDY
+=================================================
+
+Do dai de xuat: 10-12 trang.
+
+1.1. Overview of Waste Classification Problem
+--------------------------------------------
+Noi dung can viet:
+- Phan loai rac la bai toan ket hop giua moi truong, nhan thuc nguoi dung va cong nghe.
+- Rac sinh hoat co nhieu loai, moi loai can cach xu ly khac nhau.
+- Mot so loai rac de gay nham lan:
+  + Hop giay dinh dau.
+  + Chai nhua con nuoc.
+  + Lon kim loai.
+  + Thuy tinh vo.
+  + Pin.
+  + Bong den.
+  + Vai, cao su, do gia dung.
+- Neu phan loai sai, qua trinh tai che va xu ly rac se kem hieu qua.
+- Bai toan ECOSort huong den ho tro nguoi dung pho thong phan loai nhanh va dung hon.
+
+1.2. Real-World Challenges
+--------------------------
+Cac thach thuc can phan tich:
+1. Da dang hinh dang rac:
+   - Cung la nhua nhung co chai, coc, hop, tui, bao bi.
+2. Dieu kien anh khong on dinh:
+   - Anh thieu sang, nguoc sang, bi mo, nen phuc tap.
+3. Rac bi ban hoac bien dang:
+   - Rac sau su dung co the bi ep, vo, dinh thuc an.
+4. Nhan thuc nguoi dung chua dong deu:
+   - Nguoi dung co the biet ten rac nhung khong biet cach xu ly.
+5. Rac nguy hai can huong dan rieng:
+   - Pin, bong den, hoa chat, thiet bi dien tu nho khong nen bo chung.
+6. Du lieu tieng Viet va boi canh Viet Nam con han che:
+   - Can mapping dataset phu hop voi thuc te Viet Nam.
+
+1.3. Existing Solutions
+-----------------------
+Bang so sanh de dua vao bao cao:
+
+Giai phap: Huong dan giay/poster
+- Uu diem: De trien khai, chi phi thap.
+- Han che: Khong ca nhan hoa, kho tra cuu nhanh.
+
+Giai phap: Website tra cuu phan loai
+- Uu diem: De cap nhat noi dung.
+- Han che: Khong tien khi nguoi dung dang can xu ly rac ngay.
+
+Giai phap: App phan loai thu cong
+- Uu diem: Co huong dan tren dien thoai.
+- Han che: Nguoi dung van phai tu tim kiem.
+
+Giai phap: AI image classification
+- Uu diem: Nhan dien nhanh, truc quan.
+- Han che: Phu thuoc dataset va chat luong model.
+
+Giai phap: ECOSort
+- Uu diem: Ket hop AI, guide, map, community va reward.
+- Han che: Can toi uu model, backend va mo rong du lieu.
+
+1.4. Proposed Solution: ECOSort
+-------------------------------
+Noi dung can viet:
+- ECOSort la ung dung Flutter ho tro nguoi dung chup hoac chon anh rac.
+- Nguoi dung co the crop vung rac de tang do chinh xac.
+- Ung dung chay mo hinh AI de phan loai rac.
+- Sau khi co ket qua, ung dung hien thi:
+  + Loai rac.
+  + Do tin cay.
+  + Mo ta ngan gon.
+  + Huong dan xu ly.
+  + Goi y diem thu gom neu co.
+- He thong co module diem thuong de khuyen khich nguoi dung duy tri hanh vi tot.
+- Module hoi nhom giup nguoi dung chia se kien thuc, tham gia su kien va hoat dong moi truong.
+
+1.5. Scientific and Practical Significance
+------------------------------------------
+Y nghia khoa hoc:
+- Ung dung AI classification vao bai toan phan loai rac sinh hoat.
+- Xay dung pipeline du lieu, model, mobile inference va backend cong dong.
+- Ket hop AI voi gamification va social community trong mot ung dung moi truong.
+
+Y nghia thuc tien:
+- Ho tro nguoi dung phan loai rac dung hon.
+- Tang y thuc bao ve moi truong.
+- Ho tro hoat dong cong dong.
+- Tao co che diem thuong de duy tri hanh vi phan loai rac.
+
+=================================================
+CHAPTER 2: THEORETICAL FOUNDATIONS AND TECHNOLOGY BACKGROUND
+=================================================
+
+Do dai de xuat: 14-16 trang.
+
+2.1. Artificial Intelligence in Waste Classification
+---------------------------------------------------
+Noi dung can viet:
+- AI trong nhan dien anh.
+- Phan biet image classification va object detection.
+- Voi ECOSort, bai toan chinh la image classification: tu anh dau vao du doan nhan rac chinh.
+- Dau ra mong muon cua model gom:
+  + Ten lop rac.
+  + Xac suat/Confidence.
+  + Top predicted classes neu can.
+
+2.2. Convolutional Neural Networks
+----------------------------------
+Noi dung can viet:
+- CNN la kien truc quan trong trong xu ly anh.
+- Cac thanh phan chinh:
+  + Convolution layer.
+  + Activation function.
+  + Pooling layer.
+  + Fully connected layer.
+  + Classification head.
+- Vai tro cua CNN trong phan loai rac:
+  + Trich xuat mau sac.
+  + Trich xuat canh va hinh dang.
+  + Trich xuat texture.
+  + Phan biet bao bi, giay, nhua, kim loai, thuy tinh, rac huu co.
+
+2.3. YOLO Classification Model
+------------------------------
+Noi dung can viet:
+- Gioi thieu YOLO.
+- Giai thich YOLO khong chi co detection ma co the dung cho classification.
+- Ly do phu hop:
+  + Nhe.
+  + Nhanh.
+  + De train bang Ultralytics.
+  + Ho tro folder format cho classify.
+  + De export sang ONNX.
+  + Phu hop tich hop vao Flutter qua ONNX Runtime.
+
+Bang ly do chon YOLO classify:
+- Tieu chi: Nhe. Ly do: Co the export ONNX va chay tren mobile.
+- Tieu chi: Nhanh. Ly do: Phu hop trai nghiem scan anh.
+- Tieu chi: De train. Ly do: Ultralytics ho tro classify folder format.
+- Tieu chi: De trien khai. Ly do: Co the tich hop vao Flutter qua ONNX Runtime.
+
+2.4. Dataset Construction Theory
+--------------------------------
+6 lop rac cua he thong:
+1. organic: Rac huu co, thuc an thua, rau cu.
+2. plastic: Nhua, chai nhua, coc nhua, hop nhua.
+3. paper: Giay, bia carton.
+4. metal_glass: Kim loai va thuy tinh.
+5. hazardous: Rac nguy hai nhu pin, bong den, thiet bi dien.
+6. inorganic_other: Rac vo co khac nhu vai, cao su, do gia dung khac.
+
+Can trinh bay pipeline du lieu:
+- Thu thap du lieu tu TrashNet, RealWaste, VN_trash_dataset.
+- Mapping nhan goc ve 6 lop muc tieu.
+- Loc anh loi, anh khong hop le.
+- Chia train/val/test theo ty le 70/15/15.
+- Chuyen ve cau truc thu muc cua Ultralytics YOLO classify.
+
+2.5. ONNX and Mobile Inference
+------------------------------
+Noi dung can viet:
+- ONNX la dinh dang trung gian giup trien khai model ngoai moi truong training.
+- Loi ich:
+  + Tach model khoi framework train ban dau.
+  + Ho tro chay tren nhieu nen tang.
+  + Phu hop tich hop vao mobile app.
+- Trong ECOSort:
+  + Model .onnx duoc dua vao assets/models/.
+  + Flutter su dung ONNX Runtime de inference.
+  + Ket qua inference duoc parse thanh class va confidence.
+
+2.6. Flutter Framework
+----------------------
+Noi dung can viet:
+- Flutter la framework cross-platform dung Dart.
+- Loi ich:
+  + Viet mot lan, chay tren Android/iOS.
+  + UI linh hoat.
+  + Ho tro nhieu package camera, image picker, maps, Firebase.
+- Vai tro trong ECOSort:
+  + Quan ly UI.
+  + Chup/chon anh.
+  + Crop anh.
+  + Goi AI service.
+  + Goi backend API.
+  + Hien thi ket qua, guide, map, reward, community.
+
+2.7. Spring Boot Backend
+------------------------
+Noi dung can viet:
+- Spring Boot la framework Java dung de xay dung REST API.
+- Trong ECOSort backend phuc vu:
+  + Auth sync.
+  + Community.
+  + Posts/comments/reactions/reports.
+  + Events.
+  + Waste guides.
+  + Points.
+- Backend dung Spring Data JPA de thao tac database.
+- Backend co the chay bang Docker Compose.
+
+2.8. SQL Server and Database Design
+-----------------------------------
+Noi dung can viet:
+- SQL Server luu tru du lieu co cau truc.
+- Cac nhom bang chinh:
+  + User.
+  + Community.
+  + Post.
+  + Comment.
+  + Reaction.
+  + Report.
+  + Event.
+  + Point transaction.
+  + Waste category.
+  + Waste guide.
+  + Waste guide step.
+
+=================================================
+CHAPTER 3: SYSTEM ANALYSIS AND DESIGN
+=================================================
+
+Do dai de xuat: 18-20 trang.
+
+3.1. System Requirements
+------------------------
+
+3.1.1. Functional Requirements
+Bang chuc nang:
+FR-01: Nguoi dung dang nhap Google.
+FR-02: Nguoi dung chup hoac chon anh rac.
+FR-03: Nguoi dung crop vung anh can phan loai.
+FR-04: App chay AI de phan loai rac.
+FR-05: Hien thi ket qua, do tin cay va huong dan xu ly.
+FR-06: Hien thi huong dan phan loai theo tung nhom.
+FR-07: Hien thi ban do diem thu gom.
+FR-08: Nguoi dung xem va tich diem.
+FR-09: Nguoi dung tham gia hoi nhom.
+FR-10: Nguoi dung dang bai, binh luan, reaction, report.
+FR-11: Admin hoac moderator duyet bai, quan ly thanh vien.
+FR-12: Tao, sua, xoa su kien cong dong.
+
+3.1.2. Non-Functional Requirements
+Bang yeu cau phi chuc nang:
+- Usability: Giao dien de dung, than thien.
+- Performance: Inference du nhanh cho trai nghiem mobile.
+- Maintainability: Tach service, screen, model, backend ro rang.
+- Scalability: Backend co the mo rong them API.
+- Security: Hien tai demo auth, tuong lai thay bang Firebase ID token.
+- Reliability: API co xu ly loi ro rang.
+
+3.2. Overall System Architecture
+--------------------------------
+So do kien truc de dua vao bao cao:
+
+User
+  -> Flutter Mobile App
+      -> AI Waste Classifier ONNX
+      -> Guide UI
+      -> Map UI
+      -> Reward UI
+      -> Community UI
+          -> REST API
+              -> Spring Boot Backend
+                  -> JPA Repository
+                      -> SQL Server Database
+
+Noi dung thuyet minh:
+- Flutter app la client chinh.
+- AI classifier co the chay truc tiep trong app thong qua ONNX.
+- Backend Spring Boot quan ly du lieu dong va cac module cong dong.
+- SQL Server luu du lieu nguoi dung, hoi nhom, bai viet, diem thuong va guide.
+
+3.3. Mobile Application Architecture
+------------------------------------
+Cac module Flutter:
+1. Startup/Login:
+   - startup_screen.dart
+   - login_screen.dart
+2. Home:
+   - home_screen.dart
+3. Scan/Crop/Result:
+   - scan_camera_screen.dart
+   - crop_screen.dart
+   - waste_result_screen.dart
+4. AI Service:
+   - ai_waste_classifier_service.dart
+   - garbage_classifier.dart
+5. Guides:
+   - guides_screen.dart
+   - guide_steps_modal.dart
+6. Map:
+   - map_screen.dart
+   - dropoff_service.dart
+7. Rewards:
+   - rewards_screen.dart
+   - points_history_screen.dart
+8. Community:
+   - community_screen.dart
+   - community_admin_screen.dart
+   - community_api_service.dart
+9. Profile:
+   - profile_screen.dart
+   - user_profile_service.dart
+
+3.4. Backend Architecture
+-------------------------
+Cac layer backend:
+1. Controller:
+   - AuthApiController
+   - CommunityApiController
+   - PostReactionApiController
+   - WasteGuideApiController
+2. Service:
+   - SessionUserService
+3. Repository:
+   - UserRepository
+   - CommunityRepo
+   - PostRepo
+   - PointTransactionRepo
+   - WasteGuideRepo
+   - WasteCategoryRepo
+   - EventRepo
+   - ReportRepo
+4. Domain:
+   - User
+   - Community
+   - CommunityMember
+   - Post
+   - PostComment
+   - PostReaction
+   - CommunityEvent
+   - EventParticipant
+   - Report
+   - PointTransaction
+   - WasteCategory
+   - WasteGuide
+   - WasteGuideStep
+5. Database:
+   - SQL Server init scripts.
+
+3.5. Database Design
+--------------------
+Bang tom tat cac bang:
+- users: Thong tin nguoi dung.
+- communities: Hoi nhom.
+- community_members: Thanh vien va vai tro.
+- posts: Bai viet.
+- post_comments: Binh luan.
+- post_reactions: Cam xuc/reaction.
+- reports: Bao cao vi pham.
+- community_events: Su kien.
+- event_participants: Nguoi tham gia su kien.
+- point_transactions: Lich su diem.
+- waste_categories: Danh muc rac.
+- waste_guides: Huong dan xu ly.
+- waste_guide_steps: Cac buoc huong dan.
+
+3.6. Main Use Cases
+-------------------
+Danh sach use case:
+1. Scan Waste
+   - Actor: User
+   - Mo ta: Chup/chon anh de phan loai rac.
+2. View Guide
+   - Actor: User
+   - Mo ta: Xem huong dan xu ly rac.
+3. Complete Guide
+   - Actor: User
+   - Mo ta: Hoan thanh huong dan va nhan diem.
+4. Join Community
+   - Actor: User
+   - Mo ta: Tham gia hoi nhom.
+5. Create Post
+   - Actor: Member
+   - Mo ta: Tao bai viet.
+6. Approve Post
+   - Actor: Moderator/Admin
+   - Mo ta: Duyet bai viet.
+7. Create Event
+   - Actor: Moderator/Admin
+   - Mo ta: Tao su kien.
+8. Confirm Attendance
+   - Actor: Moderator/Admin
+   - Mo ta: Xac nhan tham gia va cong diem.
+9. View Leaderboard
+   - Actor: User
+   - Mo ta: Xem bang xep hang.
+
+3.7. Processing Flows
+---------------------
+
+3.7.1. Flow 1 - AI Waste Classification
+Open scan screen
+-> Capture/select image
+-> Crop image
+-> Preprocess image
+-> Run ONNX model
+-> Get class probabilities
+-> Select top result
+-> Show waste result
+-> Suggest guide/reward/drop-off point
+
+3.7.2. Flow 2 - Guide Completion
+Open Guides
+-> Select waste category
+-> View guide steps
+-> Complete guide
+-> Call API /waste/guides/{guideId}/complete
+-> Backend checks duplicate
+-> Add point transaction
+-> Return total points
+
+3.7.3. Flow 3 - Community Post Moderation
+User creates post
+-> Backend checks membership
+-> If normal member: status PENDING
+-> Moderator reviews
+-> Approve/reject
+-> If approved: add points
+
+3.7.4. Flow 4 - Event Participation
+Admin creates event
+-> Member registers
+-> Admin confirms attendance
+-> Backend marks ATTENDED
+-> Add reward points
+
+=================================================
+CHAPTER 4: IMPLEMENTATION, INTEGRATION, TESTING AND EVALUATION
+=================================================
+
+Do dai de xuat: 22-25 trang.
+
+4.1. Development Environment
+----------------------------
+Bang cong nghe:
+- Mobile: Flutter, Dart.
+- AI: YOLO classify, ONNX.
+- Backend: Java 17, Spring Boot 3.3.5.
+- Database: SQL Server 2022.
+- Container: Docker Compose.
+- Auth: Google Sign-In/Firebase profile, demo API header.
+- IDE: VS Code, Android Studio, IntelliJ.
+- Test device: Android emulator hoac may that.
+
+4.2. Dataset Preparation and Model Training
+-------------------------------------------
+
+4.2.1. Dataset Sources
+- TrashNet: Bo sung giay, nhua, kim loai, thuy tinh.
+- RealWaste: Bo sung organic, textile, miscellaneous.
+- VN_trash_dataset: Du lieu phu hop boi canh Viet Nam.
+
+4.2.2. Class Mapping
+6 lop muc tieu:
+- organic
+- plastic
+- paper
+- metal_glass
+- hazardous
+- inorganic_other
+
+4.2.3. Split Strategy
+Ty le chia du lieu:
+- Train: 70%
+- Validation: 15%
+- Test: 15%
+
+4.2.4. Training Configuration
+Bang cau hinh training:
+- Model: YOLO classify.
+- Input size: 224.
+- Epochs: 50 hoac so epoch thuc te.
+- Batch size: 64 hoac batch size thuc te.
+- Classes: 6.
+- Export format: ONNX.
+
+4.2.5. Evaluation Metrics
+Cac chi so can dua vao:
+- Accuracy.
+- Precision.
+- Recall.
+- F1-score.
+- Confusion matrix.
+- Inference time.
+Neu chua co day du so lieu, can de placeholder de bo sung sau.
+
+4.3. Flutter Mobile Implementation
+----------------------------------
+
+4.3.1. Root Shell and Navigation
+- Mo ta tab ngang gom:
+  + Trang chu
+  + Huong dan
+  + Ban do
+  + Hoi nhom
+  + Diem thuong
+  + Ho so
+- Mo ta bottom navigation cho cac module chinh.
+
+4.3.2. Scan and Crop Module
+- Mo ta camera/gallery.
+- Mo ta crop vung rac.
+- Mo ta image quality check neu co.
+
+4.3.3. AI Classifier Module
+- Load ONNX model.
+- Preprocess anh.
+- Chay inference.
+- Parse output.
+- Chon lop co confidence cao nhat.
+
+4.3.4. Waste Result Screen
+- Hien thi ket qua phan loai.
+- Hien thi confidence.
+- Hien thi mo ta loai rac.
+- Hien thi huong dan xu ly.
+- Hien thi hinh minh hoa.
+- Nut xem guide chi tiet.
+
+4.3.5. Guide Module
+- Guide theo tung loai rac.
+- Modal cac buoc xu ly.
+- Anh minh hoa tung buoc.
+- Hoan thanh guide de nhan diem neu ket noi server.
+
+4.3.6. Map Module
+- Diem thu gom tai Ha Noi.
+- Google Maps marker.
+- Geocoding.
+- Chi duong den diem thu gom.
+
+4.3.7. Reward Module
+- Tong diem.
+- Lich su diem.
+- Leaderboard.
+- Phan thuong hoac huy hieu neu co.
+
+4.3.8. Community Module
+- Danh sach hoi nhom.
+- Join/leave community.
+- Bai viet.
+- Comment.
+- Reaction.
+- Report.
+- Event.
+- Admin screen quan ly thanh vien va duyet bai.
+
+4.4. Spring Boot Backend Implementation
+---------------------------------------
+
+4.4.1. Project Structure
+Can chup hinh cay thu muc server/ va giai thich:
+- api
+- common
+- config
+- domain
+- repository
+- service
+- resources
+- sql
+
+4.4.2. Auth API
+Endpoint:
+POST /api/auth/sync
+Chuc nang:
+- Dong bo user tu Flutter profile.
+- Tao user moi neu email chua ton tai.
+- Cap nhat displayName, firebaseUid, photoUrl, status.
+
+4.4.3. Community API
+Bang endpoint:
+GET /api/communities: Lay danh sach hoi nhom.
+POST /api/communities: Tao hoi nhom.
+PUT /api/communities/{id}: Cap nhat hoi nhom.
+DELETE /api/communities/{id}: Xoa hoi nhom.
+POST /api/communities/{id}/join: Tham gia.
+POST /api/communities/{id}/leave: Roi nhom.
+GET /api/communities/{id}/members: Lay thanh vien.
+GET /api/communities/{id}/join-requests: Lay yeu cau tham gia.
+POST /api/communities/{id}/join-requests/{memberId}/approve: Duyet yeu cau.
+POST /api/communities/{id}/join-requests/{memberId}/reject: Tu choi yeu cau.
+GET /api/communities/{id}/posts: Lay bai viet.
+POST /api/communities/{id}/posts: Tao bai viet.
+POST /api/posts/{id}/approve: Duyet bai.
+POST /api/posts/{id}/reject: Tu choi bai.
+GET /api/posts/{id}/comments: Lay binh luan.
+POST /api/posts/{id}/comments: Them binh luan.
+POST /api/posts/{id}/reactions: Reaction bai viet.
+DELETE /api/posts/{id}/reactions/me: Xoa reaction cua toi.
+POST /api/posts/{id}/reports: Bao cao bai viet.
+POST /api/comments/{id}/reports: Bao cao binh luan.
+GET /api/communities/{id}/events: Lay su kien.
+POST /api/communities/{id}/events: Tao su kien.
+POST /api/events/{id}/register: Dang ky su kien.
+POST /api/events/{id}/confirm-attendance: Xac nhan tham gia.
+GET /api/communities/{id}/ranking: Bang xep hang trong cong dong.
+
+4.4.4. Waste Guide API
+Bang endpoint:
+GET /api/waste/categories: Danh muc rac.
+GET /api/waste/guides/{categoryKey}: Huong dan theo loai rac.
+POST /api/waste/guides/{guideId}/complete: Hoan thanh guide va cong diem.
+GET /api/points/me: Diem cua toi.
+GET /api/points/history: Lich su diem.
+GET /api/points/leaderboard: Bang xep hang.
+
+4.4.5. Database Initialization
+Cac file SQL:
+- init.sql: Tao schema chinh va seed du lieu cong dong.
+- 002_waste_guides.sql: Seed category va guide phan loai rac.
+- 003_post_reactions.sql: Bo sung reaction.
+- 004_demo_community_roles.sql: Seed role/demo cong dong.
+- ecosort_community_sqlserver.sql: Script tong hop hoac backup schema.
+
+4.4.6. Docker Deployment
+Mo ta 3 service:
+- sqlserver: SQL Server 2022.
+- sqlserver-init: Tao database, bang va seed data.
+- server: Spring Boot API.
+
+Lenh chay:
+docker compose up --build
+
+Lenh reset:
+docker compose down -v
+docker compose up --build
+
+4.5. Integration Between Flutter and Backend
+--------------------------------------------
+Noi dung can viet:
+- Flutter goi backend qua http package.
+- API base URL duoc truyen bang --dart-define.
+- Khi user dang nhap, app lay email tu profile.
+- App gui email qua header demo X-Demo-User-Email.
+- Backend dung email de xac dinh user trong SQL Server.
+- Trong tuong lai, demo header se duoc thay bang Firebase Admin SDK verify ID token.
+
+4.6. Testing Strategy
+---------------------
+Bang test case:
+TC-01: Mo app
+- Cach test: Launch app.
+- Ket qua mong doi: App khong crash.
+
+TC-02: Dang nhap Google
+- Cach test: Login.
+- Ket qua mong doi: Luu profile thanh cong.
+
+TC-03: Scan anh rac
+- Cach test: Chup/chon anh.
+- Ket qua mong doi: Co ket qua phan loai.
+
+TC-04: Crop anh
+- Cach test: Crop vung rac.
+- Ket qua mong doi: Anh crop dung.
+
+TC-05: Xem ket qua
+- Cach test: Sau inference.
+- Ket qua mong doi: Hien thi class, confidence va guide.
+
+TC-06: Xem huong dan
+- Cach test: Chon loai rac.
+- Ket qua mong doi: Hien thi cac buoc xu ly.
+
+TC-07: Hoan thanh guide
+- Cach test: Bam hoan thanh.
+- Ket qua mong doi: Cong diem mot lan.
+
+TC-08: Xem ban do
+- Cach test: Mo Map.
+- Ket qua mong doi: Marker diem thu gom hien thi.
+
+TC-09: Xem hoi nhom
+- Cach test: Goi API communities.
+- Ket qua mong doi: Danh sach load thanh cong.
+
+TC-10: Join group
+- Cach test: Bam tham gia.
+- Ket qua mong doi: Trang thai joined cap nhat.
+
+TC-11: Tao bai viet
+- Cach test: Submit post.
+- Ket qua mong doi: Member thuong tao bai trang thai pending.
+
+TC-12: Duyet bai
+- Cach test: Admin approve.
+- Ket qua mong doi: Bai approved, user duoc cong diem.
+
+TC-13: Comment
+- Cach test: Them comment.
+- Ket qua mong doi: Comment hien thi.
+
+TC-14: Reaction
+- Cach test: Like/love/clap.
+- Ket qua mong doi: Reaction count cap nhat.
+
+TC-15: Report
+- Cach test: Bao cao bai/comment.
+- Ket qua mong doi: Report luu DB.
+
+TC-16: Tao event
+- Cach test: Admin tao su kien.
+- Ket qua mong doi: Event hien thi.
+
+TC-17: Register event
+- Cach test: Member dang ky.
+- Ket qua mong doi: Participant registered.
+
+TC-18: Confirm attendance
+- Cach test: Admin xac nhan.
+- Ket qua mong doi: User nhan diem.
+
+TC-19: Leaderboard
+- Cach test: Mo bang xep hang.
+- Ket qua mong doi: Sap xep theo diem.
+
+TC-20: Docker reset
+- Cach test: docker compose down -v va docker compose up --build.
+- Ket qua mong doi: DB seed lai thanh cong.
+
+4.7. Evaluation Results
+-----------------------
+
+4.7.1. AI Model Evaluation
+Bang can bo sung sau:
+- Accuracy: Dien sau.
+- Precision: Dien sau.
+- Recall: Dien sau.
+- F1-score: Dien sau.
+- Inference time: Dien sau.
+
+4.7.2. Functional Evaluation
+Bang danh gia module:
+- Scan AI: Hoan thanh.
+- Guide: Hoan thanh.
+- Map: Hoan thanh.
+- Reward: Hoan thanh.
+- Community: Hoan thanh MVP.
+- Backend API: Hoan thanh MVP.
+- Docker deployment: Hoan thanh.
+- Production auth: Chua hoan thien.
+
+4.7.3. Limitations Found During Testing
+Han che:
+1. Model co the nham khi anh mo, thieu sang, rac bi che khuat.
+2. Mot so loai rac thuc te kho phan biet chi bang anh.
+3. Auth backend hien la demo header, chua verify Firebase token.
+4. API dang phuc vu MVP, chua co notification real-time.
+5. Can them phan quyen sau hon cho admin/moderator.
+6. Can benchmark model tren nhieu may Android khac nhau.
+
+=================================================
+CONCLUSION AND FUTURE WORK
+=================================================
+
+Do dai de xuat: 5-7 trang.
+
+1. Conclusion
+-------------
+Noi dung can viet:
+- De tai da xay dung duoc he thong ECOSort gom app Flutter, mo hinh AI phan loai rac, huong dan xu ly, ban do diem thu gom, diem thuong va backend cong dong Spring Boot.
+- He thong ho tro nguoi dung nhan dien rac nhanh hon.
+- He thong giup nguoi dung hoc cach xu ly dung.
+- He thong khuyen khich hanh vi tot thong qua diem thuong.
+- He thong tao moi truong cong dong de chia se kien thuc va to chuc su kien moi truong.
+
+2. Achievements
+---------------
+Bang thanh tuu:
+- AI Model: Phan loai 6 nhom rac.
+- Flutter App: Scan, crop, result, guide, map, reward, community.
+- Backend: Spring Boot API cho community, guide, point.
+- Database: SQL Server schema va seed data.
+- Docker: Chay server va SQL Server bang Docker Compose.
+- UX: Giao dien nhieu module, de mo rong.
+
+3. Limitations
+--------------
+Cac han che:
+- Do chinh xac model con phu thuoc chat luong anh dau vao.
+- Anh thieu sang, nen phuc tap, rac bien dang co the lam model nham.
+- Auth backend chua phai production, moi dung demo header.
+- Du lieu diem thu gom hien con mang tinh tinh.
+- Community chua co notification/push day du.
+- Can mo rong dataset thuc te tai Viet Nam.
+
+4. Future Work
+--------------
+Bang huong phat trien:
+- Firebase Admin SDK: Verify ID token thay demo header.
+- Push notification: Thong bao bai viet, su kien, duyet bai.
+- Model optimization: Quantization/pruning de chay nhanh hon.
+- Dataset expansion: Them du lieu Viet Nam thuc te.
+- Admin dashboard: Quan tri user, report, event.
+- Real collection integration: Ket noi don vi thu gom/tai che.
+- Offline mode: Cho phep guide va model hoat dong offline tot hon.
+
+=================================================
+DANH SACH HINH NEN CHUAN BI
+=================================================
+
+Can chuan bi toi thieu 25-35 hinh de bao cao du do dai va truc quan.
+
+1. Logo hoac ten he thong ECOSort.
+2. So do tong quan he thong.
+3. Luong phan loai rac bang AI.
+4. Luong guide completion va cong diem.
+5. Luong community post moderation.
+6. Use case diagram.
+7. ERD database.
+8. Class diagram backend domain.
+9. Cay thu muc Flutter.
+10. Cay thu muc Spring Boot.
+11. Giao dien Login.
+12. Giao dien Home.
+13. Giao dien Scan Camera.
+14. Giao dien Crop.
+15. Giao dien Waste Result.
+16. Giao dien Guide.
+17. Modal guide steps.
+18. Giao dien Map.
+19. Giao dien Rewards.
+20. Giao dien Point History.
+21. Giao dien Community List.
+22. Giao dien Community Detail/Post.
+23. Giao dien Admin Community.
+24. Giao dien Event.
+25. Postman test API.
+26. Docker Compose running.
+27. SQL Server database tables.
+28. Confusion matrix model neu co.
+29. Training curves neu co.
+30. Mot so anh test model dung/sai.
+
+=================================================
+DANH SACH BANG NEN CO
+=================================================
+
+Can chuan bi toi thieu 15-20 bang.
+
+1. So sanh giai phap hien co.
+2. Danh sach 6 lop rac.
+3. Dataset mapping.
+4. Cau hinh training.
+5. Ket qua danh gia model.
+6. Functional requirements.
+7. Non-functional requirements.
+8. Use case summary.
+9. Database table summary.
+10. API Auth.
+11. API Community.
+12. API Waste Guide.
+13. API Points.
+14. Test cases mobile.
+15. Test cases backend.
+16. Ket qua kiem thu.
+17. Danh gia module.
+18. Han che he thong.
+19. Huong phat trien.
+20. Tong ket dong gop de tai.
+
+=================================================
+THU TU VIET DE NHANH HOAN THANH
+=================================================
+
+1. Viet Introduction va Chapter 1 truoc vi chu yeu la ly thuyet va boi canh.
+2. Viet Chapter 3 dua truc tiep vao code hien co. Day la phan chac nhat.
+3. Viet Chapter 4 dua vao anh chup app, API, Docker, SQL Server va test case.
+4. Viet Chapter 2 sau khi da chot chinh xac phan model, dataset va training.
+5. Viet Conclusion, References, List of Figures va List of Tables cuoi cung.
+
+Ghi chu quan trong:
+- Nen dat muc tieu 85 trang thay vi dung 70 trang de tranh bi hut trang.
+- Chapter 4 nen la chuong dai nhat vi co nhieu noi dung thuc nghiem, hinh anh, API va test case.
+- Can chup anh man hinh app, Docker, Postman, SQL Server va so do kien truc de bao cao day du hon.
+- Cac so lieu model nhu accuracy, confusion matrix, inference time can duoc bo sung sau khi chay danh gia thuc te.

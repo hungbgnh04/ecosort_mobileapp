@@ -16,7 +16,9 @@ class MapsConfig {
   ///
   /// Note: The map widget itself reads the key from native config
   /// (AndroidManifest / Info.plist) and does NOT use this field.
-  static const String googleMapsApiKey = String.fromEnvironment('GOOGLE_MAPS_API_KEY');
+  static const String googleMapsApiKey = String.fromEnvironment(
+    'GOOGLE_MAPS_API_KEY',
+  );
 
   static bool get hasKey => googleMapsApiKey.trim().isNotEmpty;
 }

@@ -6,7 +6,6 @@ import '../ml/garbage_classifier.dart';
 import '../services/google_account_service.dart';
 import '../services/points_service.dart';
 import '../services/user_profile_service.dart';
-import 'login_screen.dart';
 import 'dart:ui';
 
 /// Startup screen (in-app splash) – styled to match the provided mock.
@@ -41,7 +40,6 @@ class _StartupScreenState extends State<StartupScreen>
   }
 
   Future<void> _boot() async {
-    late final bool isLoggedIn;
     try {
       // Restore Google sign-in state (no Drive scopes)
       // (GoogleAccountService.init() already attempts signInSilently).
@@ -60,15 +58,13 @@ class _StartupScreenState extends State<StartupScreen>
         );
       }
       final refreshedProfile = await UserProfileService.instance.getProfile();
-      isLoggedIn = refreshedProfile.isGoogleLinked;
 
       // Sync Firestore points to local cache when already logged in (e.g. app restart).
-      if (isLoggedIn) {
+      if (refreshedProfile.isGoogleLinked) {
         await PointsService.instance.syncFromFirestore();
       }
     } catch (e) {
       _error = e;
-      isLoggedIn = false;
     }
 
     if (!mounted) return;
@@ -76,11 +72,9 @@ class _StartupScreenState extends State<StartupScreen>
     await Future<void>.delayed(const Duration(milliseconds: 250));
     if (!mounted) return;
 
-    Navigator.of(context).pushReplacement(
-      MaterialPageRoute(
-        builder: (_) => isLoggedIn ? widget.next : const LoginScreen(),
-      ),
-    );
+    Navigator.of(
+      context,
+    ).pushReplacement(MaterialPageRoute(builder: (_) => widget.next));
   }
 
   @override
@@ -292,9 +286,9 @@ class _ThinProgressBar extends StatelessWidget {
                       begin: Alignment.centerLeft,
                       end: Alignment.centerRight,
                       colors: [
-                        const Color(0xFF2D1676).withAlpha(13),  // ~0.05
+                        const Color(0xFF2D1676).withAlpha(13), // ~0.05
                         const Color(0xFF2D1676).withAlpha(230), // ~0.9
-                        const Color(0xFF2D1676).withAlpha(13),  // ~0.05
+                        const Color(0xFF2D1676).withAlpha(13), // ~0.05
                       ],
                     ),
                   ),

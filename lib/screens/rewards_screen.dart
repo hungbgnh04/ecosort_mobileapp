@@ -2,9 +2,14 @@ import 'package:flutter/material.dart';
 
 import '../services/points_service.dart';
 import '../services/rewards_firestore_service.dart';
+import '../utils/user_facing_error.dart';
+import 'login_screen.dart';
+import 'points_history_screen.dart';
 
 class RewardsScreen extends StatefulWidget {
-  const RewardsScreen({super.key});
+  final int refreshToken;
+
+  const RewardsScreen({super.key, this.refreshToken = 0});
 
   @override
   State<RewardsScreen> createState() => _RewardsScreenState();
@@ -21,10 +26,25 @@ class _RewardsScreenState extends State<RewardsScreen> {
   List<RankingUser> _ranking = const [];
   String _rankingRange = 'all';
   final Set<String> _claimingMissionIds = <String>{};
+  final Set<String> _redeemingIds = <String>{};
   bool _loading = true;
   String? _error;
+  Future<void>? _loadFuture;
 
-  Future<void> _load() async {
+  Future<void> _load() {
+    final existing = _loadFuture;
+    if (existing != null) return existing;
+    final future = _loadInternal();
+    _loadFuture = future;
+    future.whenComplete(() {
+      if (identical(_loadFuture, future)) {
+        _loadFuture = null;
+      }
+    });
+    return future;
+  }
+
+  Future<void> _loadInternal() async {
     setState(() {
       _loading = true;
       _error = null;
@@ -40,7 +60,9 @@ class _RewardsScreenState extends State<RewardsScreen> {
       List<RankingUser> ranking = const [];
 
       if (uid != null) {
-        await RewardsFirestoreService.instance.ensureMissionsForCurrentPeriod(uid);
+        await RewardsFirestoreService.instance.ensureMissionsForCurrentPeriod(
+          uid,
+        );
         final data = await Future.wait([
           RewardsFirestoreService.instance.getUserSummary(uid),
           RewardsFirestoreService.instance.getMissions(uid, period: 'daily'),
@@ -71,16 +93,32 @@ class _RewardsScreenState extends State<RewardsScreen> {
       if (!mounted) return;
       setState(() {
         _loading = false;
-        _error = 'Không thể tải Rewards: $e';
+        _error = 'Không thể tải Điểm thưởng: $e';
       });
     }
   }
 
   Future<void> _reloadRanking(String range) async {
-    setState(() => _rankingRange = range);
-    final ranking = await RewardsFirestoreService.instance.getRanking(range);
-    if (!mounted) return;
-    setState(() => _ranking = ranking);
+    if (_rankingRange != range) {
+      setState(() => _rankingRange = range);
+    }
+    try {
+      final ranking = await RewardsFirestoreService.instance.getRanking(range);
+      if (!mounted) return;
+      setState(() => _ranking = ranking);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            userFacingError(
+              e,
+              fallback: 'Không thể cập nhật bảng xếp hạng lúc này.',
+            ),
+          ),
+        ),
+      );
+    }
   }
 
   Future<void> _claimMission(UserMission mission) async {
@@ -89,16 +127,19 @@ class _RewardsScreenState extends State<RewardsScreen> {
     if (_claimingMissionIds.contains(mission.id)) return;
     setState(() => _claimingMissionIds.add(mission.id));
     try {
-      final awarded = await RewardsFirestoreService.instance.claimMission(uid: uid, missionId: mission.id);
+      final awarded = await RewardsFirestoreService.instance.claimMission(
+        uid: uid,
+        missionId: mission.id,
+      );
       await PointsService.instance.addExternalReward(
         id: 'mission:${mission.id}:${DateTime.now().millisecondsSinceEpoch}',
         title: 'Nhận thưởng ${mission.title}',
         points: awarded,
       );
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Bạn đã nhận +$awarded điểm')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Bạn đã nhận +$awarded điểm')));
       await _load();
     } catch (_) {
       if (!mounted) return;
@@ -129,13 +170,147 @@ class _RewardsScreenState extends State<RewardsScreen> {
 
   int _scoreFor(RankingUser u) => u.pointsForRange(_rankingRange);
 
+  int get _availablePoints =>
+      _summary.totalPoints > 0 ? _summary.totalPoints : _points;
+
+  bool get _isGuest => _uid == null;
+
+  Future<void> _openLogin() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const LoginScreen()),
+    );
+    if (!mounted) return;
+    await _load();
+  }
+
+  Future<void> _redeemContribution(_ContributionItem item) async {
+    if (_redeemingIds.contains(item.id)) return;
+    final balance = _availablePoints;
+    if (balance < item.cost) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Bạn cần thêm ${item.cost - balance} điểm để đổi mục này',
+          ),
+        ),
+      );
+      return;
+    }
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        title: Text('Đổi ${item.cost} điểm?'),
+        content: Text('${item.title}\n\n${item.description}'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Hủy'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Xác nhận'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    setState(() => _redeemingIds.add(item.id));
+    try {
+      if (_uid != null) {
+        await RewardsFirestoreService.instance.redeemContribution(
+          points: item.cost,
+          title: item.title,
+          description: item.description,
+        );
+        if (_summary.totalPoints > _points) {
+          await PointsService.instance.cacheTotal(_summary.totalPoints);
+        }
+      }
+      final (spent, _) = await PointsService.instance.spendPoints(
+        id: 'redeem:${item.id}:${DateTime.now().millisecondsSinceEpoch}',
+        title: 'Đổi điểm: ${item.title}',
+        points: item.cost,
+      );
+      if (!mounted) return;
+      if (spent == 0) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Không đủ điểm để đổi mục này')),
+        );
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Đã đổi ${item.cost} điểm cho "${item.title}"'),
+          ),
+        );
+        await _load();
+        if (!mounted) return;
+        await showDialog<void>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            icon: const Icon(
+              Icons.task_alt_rounded,
+              color: Color(0xFF1F8A5B),
+              size: 42,
+            ),
+            title: const Text('Quy đổi thành công'),
+            content: Text(
+              '${item.title}\n\nĐã sử dụng ${item.cost} điểm xanh. '
+              'Đóng góp của bạn đã được ghi nhận.',
+              textAlign: TextAlign.center,
+            ),
+            actionsAlignment: MainAxisAlignment.center,
+            actions: [
+              FilledButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Hoàn tất'),
+              ),
+            ],
+          ),
+        );
+      }
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            userFacingError(
+              e,
+              fallback: 'Không thể đổi điểm lúc này. Vui lòng thử lại sau.',
+            ),
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _redeemingIds.remove(item.id));
+    }
+  }
+
   Widget _buildMissionsTab() {
+    if (_isGuest && !_loading) {
+      return _AccountRequiredPane(
+        title: 'Nhiệm vụ cần tài khoản',
+        description:
+            'Đăng nhập Google để nhận nhiệm vụ hằng ngày, lưu tiến độ và nhận điểm thưởng vào hồ sơ của bạn.',
+        onLogin: _openLogin,
+      );
+    }
     const cardBg = Color(0xFFF2EFFA);
     return RefreshIndicator(
       onRefresh: _load,
       child: ListView(
         padding: const EdgeInsets.fromLTRB(18, 14, 18, 24),
         children: [
+          _ImpactHeader(
+            points: _summary.totalPoints > 0 ? _summary.totalPoints : _points,
+            completedToday: _missionDoneToday(),
+            dailyTotal: _daily.length,
+            streak: _streak,
+          ),
+          const SizedBox(height: 14),
           Row(
             children: [
               Expanded(
@@ -143,7 +318,8 @@ class _RewardsScreenState extends State<RewardsScreen> {
                   bg: cardBg,
                   icon: Icons.eco_outlined,
                   title: 'Điểm của bạn',
-                  value: '${_summary.totalPoints > 0 ? _summary.totalPoints : _points}',
+                  value:
+                      '${_summary.totalPoints > 0 ? _summary.totalPoints : _points}',
                   suffix: 'điểm',
                 ),
               ),
@@ -176,7 +352,10 @@ class _RewardsScreenState extends State<RewardsScreen> {
             onClaim: _claimMission,
           ),
           const SizedBox(height: 8),
-          Text('Chuỗi hoạt động: $_streak ngày', style: const TextStyle(fontWeight: FontWeight.w700)),
+          Text(
+            'Chuỗi hoạt động: $_streak ngày',
+            style: const TextStyle(fontWeight: FontWeight.w700),
+          ),
           if (_error != null) ...[
             const SizedBox(height: 10),
             Text(_error!, style: const TextStyle(color: Colors.redAccent)),
@@ -187,11 +366,22 @@ class _RewardsScreenState extends State<RewardsScreen> {
   }
 
   Widget _buildBadgesTab() {
+    if (_isGuest && !_loading) {
+      return _AccountRequiredPane(
+        title: 'Huy hiệu cần tài khoản',
+        description:
+            'Huy hiệu được lưu theo tài khoản Google để bạn không mất thành tích khi đổi máy.',
+        onLogin: _openLogin,
+      );
+    }
     const cardBg = Color(0xFFF2EFFA);
     return ListView(
       padding: const EdgeInsets.fromLTRB(18, 14, 18, 24),
       children: [
-        Text('Đã mở khóa: ${_badges.length}', style: const TextStyle(fontWeight: FontWeight.w800)),
+        Text(
+          'Đã mở khóa: ${_badges.length}',
+          style: const TextStyle(fontWeight: FontWeight.w800),
+        ),
         const SizedBox(height: 10),
         Wrap(
           spacing: 10,
@@ -201,23 +391,38 @@ class _RewardsScreenState extends State<RewardsScreen> {
               Container(
                 width: 160,
                 padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(color: cardBg, borderRadius: BorderRadius.circular(16)),
+                decoration: BoxDecoration(
+                  color: cardBg,
+                  borderRadius: BorderRadius.circular(16),
+                ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const Icon(Icons.workspace_premium_rounded),
                     const SizedBox(height: 6),
-                    Text((b['title'] ?? 'Badge').toString(), style: const TextStyle(fontWeight: FontWeight.w800)),
+                    Text(
+                      (b['title'] ?? 'Badge').toString(),
+                      style: const TextStyle(fontWeight: FontWeight.w800),
+                    ),
                     const SizedBox(height: 4),
-                    Text((b['description'] ?? '').toString(), maxLines: 2, overflow: TextOverflow.ellipsis),
+                    Text(
+                      (b['description'] ?? '').toString(),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ],
                 ),
               ),
             if (_badges.isEmpty)
               Container(
                 padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(color: cardBg, borderRadius: BorderRadius.circular(16)),
-                child: const Text('Bạn chưa có huy hiệu nào. Hoàn thành nhiệm vụ để mở khóa!'),
+                decoration: BoxDecoration(
+                  color: cardBg,
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: const Text(
+                  'Bạn chưa có huy hiệu nào. Hoàn thành nhiệm vụ để mở khóa!',
+                ),
               ),
           ],
         ),
@@ -226,34 +431,115 @@ class _RewardsScreenState extends State<RewardsScreen> {
   }
 
   Widget _buildRedeemTab() {
-    const cardBg = Color(0xFFF2EFFA);
-    final items = const [
-      ('Voucher cây xanh', 200),
-      ('Bình nước tái sử dụng', 350),
-      ('Túi canvas ECOMeSort', 500),
+    if (_isGuest && !_loading) {
+      return _AccountRequiredPane(
+        title: 'Đổi điểm cần tài khoản',
+        description:
+            'Đăng nhập Google để xác nhận số dư điểm, lưu lịch sử quy đổi và đồng bộ đóng góp xanh.',
+        onLogin: _openLogin,
+      );
+    }
+    final contributionItems = const [
+      _ContributionItem(
+        id: 'native_tree',
+        title: 'Góp cây bản địa',
+        cost: 200,
+        description:
+            'Quy đổi thành lượt đóng góp cho hoạt động trồng và chăm sóc cây.',
+        icon: Icons.park_rounded,
+      ),
+      _ContributionItem(
+        id: 'battery_dropoff',
+        title: 'Hỗ trợ điểm thu gom pin',
+        cost: 350,
+        description:
+            'Dành điểm để mở rộng hộp thu pin/ắc quy tại trường học, văn phòng.',
+        icon: Icons.battery_charging_full_rounded,
+      ),
+      _ContributionItem(
+        id: 'sorting_bags',
+        title: 'Tài trợ túi phân loại rác',
+        cost: 500,
+        description:
+            'Hỗ trợ bộ túi phân loại cho hộ gia đình mới bắt đầu phân loại tại nguồn.',
+        icon: Icons.inventory_2_rounded,
+      ),
     ];
+    final balance = _availablePoints;
     return ListView(
       padding: const EdgeInsets.fromLTRB(18, 14, 18, 24),
       children: [
-        for (final item in items)
+        Container(
+          margin: const EdgeInsets.only(bottom: 12),
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: const Color(0xFFF2EFFA),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: const Color(0xFFE7E1F4)),
+          ),
+          child: Row(
+            children: [
+              const Icon(
+                Icons.account_balance_wallet_rounded,
+                color: Color(0xFF2D1676),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'Bạn có $balance điểm xanh để quy đổi',
+                  style: const TextStyle(fontWeight: FontWeight.w900),
+                ),
+              ),
+            ],
+          ),
+        ),
+        for (final item in contributionItems)
           Container(
             margin: const EdgeInsets.only(bottom: 10),
             padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(color: cardBg, borderRadius: BorderRadius.circular(16)),
+            decoration: BoxDecoration(
+              color: const Color(0xFFEAF7EF),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: const Color(0xFFCBE8D6)),
+            ),
             child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Icon(Icons.card_giftcard_rounded),
+                Icon(item.icon, color: const Color(0xFF1F8A5B)),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(item.$1, style: const TextStyle(fontWeight: FontWeight.w800)),
-                      Text('${item.$2} điểm'),
+                      Text(
+                        item.title,
+                        style: const TextStyle(fontWeight: FontWeight.w900),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        item.description,
+                        style: const TextStyle(
+                          color: Color(0xFF4B635A),
+                          height: 1.3,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        '${item.cost} điểm xanh',
+                        style: const TextStyle(fontWeight: FontWeight.w800),
+                      ),
                     ],
                   ),
                 ),
-                OutlinedButton(onPressed: null, child: const Text('Sắp ra mắt')),
+                const SizedBox(width: 8),
+                FilledButton(
+                  onPressed: _redeemingIds.contains(item.id)
+                      ? null
+                      : () => _redeemContribution(item),
+                  child: Text(
+                    _redeemingIds.contains(item.id) ? 'Đang đổi...' : 'Đổi',
+                  ),
+                ),
               ],
             ),
           ),
@@ -262,78 +548,115 @@ class _RewardsScreenState extends State<RewardsScreen> {
   }
 
   Widget _buildRankingTab() {
+    if (_isGuest && !_loading) {
+      return _AccountRequiredPane(
+        title: 'Ranking cần tài khoản',
+        description:
+            'Đăng nhập Google để xuất hiện trên bảng xếp hạng và so sánh điểm theo tuần/tháng.',
+        onLogin: _openLogin,
+      );
+    }
     const cardBg = Color(0xFFF2EFFA);
-    final myIndex = _uid == null ? -1 : _ranking.indexWhere((x) => x.uid == _uid);
+    final myIndex = _uid == null
+        ? -1
+        : _ranking.indexWhere((x) => x.uid == _uid);
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(18, 14, 18, 24),
-      children: [
-        Container(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(18),
-            gradient: const LinearGradient(colors: [Color(0xFFF2EFFA), Color(0xFFEAF6FF)]),
-          ),
-          child: const Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('Bảng xếp hạng', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900)),
-              SizedBox(height: 4),
-              Text('Cạnh tranh lành mạnh mỗi ngày'),
-            ],
-          ),
-        ),
-        const SizedBox(height: 10),
-        Wrap(
-          spacing: 8,
-          children: [
-            ChoiceChip(label: const Text('Tuần này'), selected: _rankingRange == 'week', onSelected: (_) => _reloadRanking('week')),
-            ChoiceChip(label: const Text('Tháng này'), selected: _rankingRange == 'month', onSelected: (_) => _reloadRanking('month')),
-            ChoiceChip(label: const Text('Tất cả'), selected: _rankingRange == 'all', onSelected: (_) => _reloadRanking('all')),
-          ],
-        ),
-        const SizedBox(height: 12),
-        if (_ranking.isEmpty)
+    return RefreshIndicator(
+      onRefresh: () => _reloadRanking(_rankingRange),
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(18, 14, 18, 24),
+        children: [
           Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(color: cardBg, borderRadius: BorderRadius.circular(14)),
-            child: const Text('Chưa có dữ liệu xếp hạng.'),
-          )
-        else
-          for (int i = 0; i < _ranking.length; i++) ...[
-            _RankingListItem(
-              user: _ranking[i],
-              rank: i + 1,
-              score: _scoreFor(_ranking[i]),
-              isMe: _ranking[i].uid == _uid,
-            ),
-            const SizedBox(height: 8),
-          ],
-        if (myIndex == -1 && _uid != null) ...[
-          const SizedBox(height: 4),
-          Container(
-            padding: const EdgeInsets.all(14),
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
             decoration: BoxDecoration(
-              color: cardBg,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: const Color(0xFF2D1676)),
+              borderRadius: BorderRadius.circular(18),
+              gradient: const LinearGradient(
+                colors: [Color(0xFFF2EFFA), Color(0xFFEAF6FF)],
+              ),
             ),
-            child: Row(
+            child: const Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Icon(Icons.person_rounded, color: Color(0xFF2D1676)),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    'Bạn chưa xuất hiện trong top này • ${_rangeLabel()}',
-                    style: const TextStyle(fontWeight: FontWeight.w700),
-                  ),
+                Text(
+                  'Bảng xếp hạng',
+                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900),
                 ),
-                Text('${_summary.totalPoints} điểm', style: const TextStyle(fontWeight: FontWeight.w900)),
+                SizedBox(height: 4),
+                Text('Cạnh tranh lành mạnh mỗi ngày'),
               ],
             ),
           ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            children: [
+              ChoiceChip(
+                label: const Text('Tuần này'),
+                selected: _rankingRange == 'week',
+                onSelected: (_) => _reloadRanking('week'),
+              ),
+              ChoiceChip(
+                label: const Text('Tháng này'),
+                selected: _rankingRange == 'month',
+                onSelected: (_) => _reloadRanking('month'),
+              ),
+              ChoiceChip(
+                label: const Text('Tất cả'),
+                selected: _rankingRange == 'all',
+                onSelected: (_) => _reloadRanking('all'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          if (_ranking.isEmpty)
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: cardBg,
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: const Text('Chưa có dữ liệu xếp hạng.'),
+            )
+          else
+            for (int i = 0; i < _ranking.length; i++) ...[
+              _RankingListItem(
+                user: _ranking[i],
+                rank: i + 1,
+                score: _scoreFor(_ranking[i]),
+                isMe: _ranking[i].uid == _uid,
+              ),
+              const SizedBox(height: 8),
+            ],
+          if (myIndex == -1 && _uid != null) ...[
+            const SizedBox(height: 4),
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: cardBg,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: const Color(0xFF2D1676)),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.person_rounded, color: Color(0xFF2D1676)),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'Bạn chưa xuất hiện trong top này • ${_rangeLabel()}',
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                  Text(
+                    '${_summary.totalPoints} điểm',
+                    style: const TextStyle(fontWeight: FontWeight.w900),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ],
-      ],
+      ),
     );
   }
 
@@ -344,13 +667,39 @@ class _RewardsScreenState extends State<RewardsScreen> {
   }
 
   @override
+  void didUpdateWidget(covariant RewardsScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.refreshToken != oldWidget.refreshToken) {
+      _load();
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     return DefaultTabController(
       length: 4,
       child: Scaffold(
         appBar: AppBar(
           elevation: 0,
-          title: const Text('Điểm thưởng', style: TextStyle(fontWeight: FontWeight.w800)),
+          actions: [
+            IconButton(
+              tooltip: 'Cập nhật điểm',
+              onPressed: _loading ? null : _load,
+              icon: const Icon(Icons.refresh_rounded),
+            ),
+            IconButton(
+              tooltip: 'Lịch sử điểm',
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const PointsHistoryScreen()),
+              ),
+              icon: const Icon(Icons.history_rounded),
+            ),
+          ],
+          title: const Text(
+            'Điểm thưởng',
+            style: TextStyle(fontWeight: FontWeight.w800),
+          ),
           bottom: const TabBar(
             isScrollable: true,
             tabs: [
@@ -394,11 +743,17 @@ class _MissionSection extends StatelessWidget {
     const cardBg = Color(0xFFF2EFFA);
     return Container(
       padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(color: cardBg, borderRadius: BorderRadius.circular(18)),
+      decoration: BoxDecoration(
+        color: cardBg,
+        borderRadius: BorderRadius.circular(18),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(title, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 17)),
+          Text(
+            title,
+            style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 17),
+          ),
           const SizedBox(height: 10),
           if (loading)
             const Padding(
@@ -423,24 +778,236 @@ class _MissionSection extends StatelessWidget {
   }
 }
 
+class _AccountRequiredPane extends StatelessWidget {
+  final String title;
+  final String description;
+  final VoidCallback onLogin;
+
+  const _AccountRequiredPane({
+    required this.title,
+    required this.description,
+    required this.onLogin,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    const green = Color(0xFF2D1676);
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(18, 20, 18, 24),
+      children: [
+        Container(
+          padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(
+            color: const Color(0xFFF2EFFA),
+            borderRadius: BorderRadius.circular(22),
+            border: Border.all(color: const Color(0xFFE7E1F4)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: 48,
+                height: 48,
+                decoration: BoxDecoration(
+                  color: green.withValues(alpha: 0.14),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(Icons.lock_person_rounded, color: green),
+              ),
+              const SizedBox(height: 14),
+              Text(
+                title,
+                style: const TextStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                description,
+                style: const TextStyle(
+                  color: Color(0xFF4B5563),
+                  fontWeight: FontWeight.w700,
+                  height: 1.35,
+                ),
+              ),
+              const SizedBox(height: 16),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  onPressed: onLogin,
+                  icon: const Icon(Icons.login_rounded),
+                  label: const Text('Đăng nhập Google'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _ContributionItem {
+  final String id;
+  final String title;
+  final int cost;
+  final String description;
+  final IconData icon;
+
+  const _ContributionItem({
+    required this.id,
+    required this.title,
+    required this.cost,
+    required this.description,
+    required this.icon,
+  });
+}
+
+class _ImpactHeader extends StatelessWidget {
+  final int points;
+  final int completedToday;
+  final int dailyTotal;
+  final int streak;
+
+  const _ImpactHeader({
+    required this.points,
+    required this.completedToday,
+    required this.dailyTotal,
+    required this.streak,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    const ink = Color(0xFF102A2D);
+    const green = Color(0xFF1F8A5B);
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
+      decoration: BoxDecoration(
+        color: const Color(0xFFEAF7EF),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: const Color(0xFFCBE8D6)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 42,
+                height: 42,
+                decoration: const BoxDecoration(
+                  color: green,
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  Icons.volunteer_activism_rounded,
+                  color: Colors.white,
+                  size: 22,
+                ),
+              ),
+              const SizedBox(width: 12),
+              const Expanded(
+                child: Text(
+                  'Điểm xanh = đóng góp môi trường',
+                  style: TextStyle(
+                    color: ink,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            'Ưu tiên các hành động có tác động thật: phân loại đúng, làm sạch vật liệu tái chế và cách ly rác nguy hại.',
+            style: TextStyle(
+              color: Color(0xFF365E52),
+              height: 1.35,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              _ImpactPill(icon: Icons.eco_rounded, label: '$points điểm xanh'),
+              _ImpactPill(
+                icon: Icons.task_alt_rounded,
+                label: '$completedToday/$dailyTotal hôm nay',
+              ),
+              _ImpactPill(
+                icon: Icons.local_fire_department_rounded,
+                label: '$streak ngày liên tục',
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ImpactPill extends StatelessWidget {
+  final IconData icon;
+  final String label;
+
+  const _ImpactPill({required this.icon, required this.label});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.78),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: const Color(0xFFCBE8D6)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 15, color: const Color(0xFF1F8A5B)),
+          const SizedBox(width: 6),
+          Text(
+            label,
+            style: const TextStyle(
+              fontWeight: FontWeight.w800,
+              color: Color(0xFF21433A),
+              fontSize: 12,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _MissionCard extends StatelessWidget {
   final UserMission mission;
   final bool claiming;
   final VoidCallback onClaim;
 
-  const _MissionCard({required this.mission, required this.claiming, required this.onClaim});
+  const _MissionCard({
+    required this.mission,
+    required this.claiming,
+    required this.onClaim,
+  });
 
   @override
   Widget build(BuildContext context) {
-    final progress = mission.target <= 0 ? 0.0 : (mission.current / mission.target).clamp(0.0, 1.0);
+    final progress = mission.target <= 0
+        ? 0.0
+        : (mission.current / mission.target).clamp(0.0, 1.0);
     final canClaim = mission.status == 'completed' && !mission.claimed;
     final statusText = mission.claimed
         ? 'Đã nhận'
         : canClaim
-            ? 'Nhận thưởng'
-            : mission.isCompleted
-                ? 'Hoàn thành'
-                : 'Đang làm';
+        ? 'Nhận thưởng'
+        : mission.isCompleted
+        ? 'Hoàn thành'
+        : 'Đang làm';
 
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
@@ -449,7 +1016,9 @@ class _MissionCard extends StatelessWidget {
         color: Colors.white,
         borderRadius: BorderRadius.circular(14),
         border: Border.all(
-          color: canClaim ? const Color(0xFF2D1676) : Colors.black.withValues(alpha: 0.08),
+          color: canClaim
+              ? const Color(0xFF2D1676)
+              : Colors.black.withValues(alpha: 0.08),
         ),
       ),
       child: Column(
@@ -457,27 +1026,74 @@ class _MissionCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              const Icon(Icons.task_alt_rounded, size: 20),
+              _MissionIcon(name: mission.icon),
               const SizedBox(width: 8),
-              Expanded(child: Text(mission.title, style: const TextStyle(fontWeight: FontWeight.w800))),
+              Expanded(
+                child: Text(
+                  mission.title,
+                  style: const TextStyle(fontWeight: FontWeight.w800),
+                ),
+              ),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 decoration: BoxDecoration(
                   color: const Color(0xFF2D1676).withValues(alpha: 0.18),
                   borderRadius: BorderRadius.circular(999),
                 ),
-                child: Text('+${mission.rewardPoints}', style: const TextStyle(fontWeight: FontWeight.w800)),
+                child: Text(
+                  '+${mission.rewardPoints}',
+                  style: const TextStyle(fontWeight: FontWeight.w800),
+                ),
               ),
             ],
           ),
           const SizedBox(height: 4),
           Text(mission.description),
+          if (mission.impactLabel.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                color: const Color(0xFFEAF7EF),
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(color: const Color(0xFFCBE8D6)),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.eco_rounded,
+                    size: 14,
+                    color: Color(0xFF1F8A5B),
+                  ),
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: Text(
+                      mission.impactLabel,
+                      style: const TextStyle(
+                        color: Color(0xFF1F6F4A),
+                        fontWeight: FontWeight.w800,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
           const SizedBox(height: 8),
-          LinearProgressIndicator(value: progress, minHeight: 8, borderRadius: BorderRadius.circular(999)),
+          LinearProgressIndicator(
+            value: progress,
+            minHeight: 8,
+            borderRadius: BorderRadius.circular(999),
+          ),
           const SizedBox(height: 6),
           Row(
             children: [
-              Text('${mission.current}/${mission.target}', style: const TextStyle(fontWeight: FontWeight.w700)),
+              Text(
+                '${mission.current}/${mission.target}',
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
               const Spacer(),
               if (canClaim)
                 ElevatedButton(
@@ -490,6 +1106,32 @@ class _MissionCard extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _MissionIcon extends StatelessWidget {
+  final String name;
+
+  const _MissionIcon({required this.name});
+
+  @override
+  Widget build(BuildContext context) {
+    final icon = switch (name) {
+      'scan' => Icons.document_scanner_rounded,
+      'feedback' => Icons.fact_check_rounded,
+      'recycle' || 'learn' => Icons.recycling_rounded,
+      'hazard' => Icons.warning_amber_rounded,
+      _ => Icons.task_alt_rounded,
+    };
+    return Container(
+      width: 28,
+      height: 28,
+      decoration: BoxDecoration(
+        color: const Color(0xFFEAF7EF),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Icon(icon, size: 17, color: const Color(0xFF1F8A5B)),
     );
   }
 }
@@ -507,7 +1149,7 @@ class _RankingListItem extends StatelessWidget {
     required this.isMe,
   });
 
-  static const _medals = ['🥇', '🥈', '🥉'];
+  static const _medals = ['\u{1F947}', '\u{1F948}', '\u{1F949}'];
   static const _medalColors = [
     Color(0xFFFFD700),
     Color(0xFFB0B8C1),
@@ -522,13 +1164,13 @@ class _RankingListItem extends StatelessWidget {
     final bg = isMe
         ? const Color(0xFFF2EFFA)
         : isTop3
-            ? Colors.white
-            : Colors.white;
+        ? Colors.white
+        : Colors.white;
     final borderColor = isMe
         ? green
         : isTop3
-            ? (medalColor ?? Colors.black).withValues(alpha: 0.30)
-            : Colors.black.withValues(alpha: 0.07);
+        ? (medalColor ?? Colors.black).withValues(alpha: 0.30)
+        : Colors.black.withValues(alpha: 0.07);
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
@@ -551,24 +1193,38 @@ class _RankingListItem extends StatelessWidget {
           SizedBox(
             width: 38,
             child: isTop3
-                ? Text(_medals[rank - 1], style: const TextStyle(fontSize: 24), textAlign: TextAlign.center)
+                ? Text(
+                    _medals[rank - 1],
+                    style: const TextStyle(fontSize: 24),
+                    textAlign: TextAlign.center,
+                  )
                 : Text(
                     '#$rank',
                     textAlign: TextAlign.center,
-                    style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13, color: Color(0xFF9CA3AF)),
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 13,
+                      color: Color(0xFF9CA3AF),
+                    ),
                   ),
           ),
           const SizedBox(width: 10),
           CircleAvatar(
             radius: isTop3 ? 22 : 18,
             backgroundColor: const Color(0xFFF2EFFA),
-            backgroundImage: (user.photoUrl != null && user.photoUrl!.isNotEmpty)
+            backgroundImage:
+                (user.photoUrl != null && user.photoUrl!.isNotEmpty)
                 ? NetworkImage(user.photoUrl!)
                 : null,
             child: (user.photoUrl == null || user.photoUrl!.isEmpty)
                 ? Text(
-                    user.displayName.isEmpty ? '?' : user.displayName[0].toUpperCase(),
-                    style: TextStyle(fontWeight: FontWeight.w900, fontSize: isTop3 ? 15 : 13),
+                    user.displayName.isEmpty
+                        ? '?'
+                        : user.displayName[0].toUpperCase(),
+                    style: TextStyle(
+                      fontWeight: FontWeight.w900,
+                      fontSize: isTop3 ? 15 : 13,
+                    ),
                   )
                 : null,
           ),
@@ -582,10 +1238,20 @@ class _RankingListItem extends StatelessWidget {
                   user.displayName,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: isTop3 ? 15 : 14),
+                  style: TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: isTop3 ? 15 : 14,
+                  ),
                 ),
                 if (isMe)
-                  const Text('Bạn', style: TextStyle(fontSize: 11, color: green, fontWeight: FontWeight.w700)),
+                  const Text(
+                    'Bạn',
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: green,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
               ],
             ),
           ),
@@ -601,7 +1267,10 @@ class _RankingListItem extends StatelessWidget {
                   color: medalColor ?? Colors.black87,
                 ),
               ),
-              const Text('điểm', style: TextStyle(fontSize: 11, color: Color(0xFF9CA3AF))),
+              const Text(
+                'điểm',
+                style: TextStyle(fontSize: 11, color: Color(0xFF9CA3AF)),
+              ),
             ],
           ),
         ],
@@ -640,7 +1309,10 @@ class _Card extends StatelessWidget {
           Container(
             width: 40,
             height: 40,
-            decoration: BoxDecoration(color: green.withValues(alpha: 0.18), shape: BoxShape.circle),
+            decoration: BoxDecoration(
+              color: green.withValues(alpha: 0.18),
+              shape: BoxShape.circle,
+            ),
             child: Icon(icon, color: green, size: 20),
           ),
           const SizedBox(width: 10),
@@ -649,12 +1321,25 @@ class _Card extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(title, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Color(0xFF6B7280))),
+                Text(
+                  title,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFF6B7280),
+                  ),
+                ),
                 const SizedBox(height: 3),
                 FittedBox(
                   fit: BoxFit.scaleDown,
                   alignment: Alignment.centerLeft,
-                  child: Text('$value $suffix', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900)),
+                  child: Text(
+                    '$value $suffix',
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
                 ),
               ],
             ),

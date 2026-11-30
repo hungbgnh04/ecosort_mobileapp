@@ -1,9 +1,5 @@
 import 'package:flutter/material.dart';
 
-/// Knowledge Base (KB) hướng dẫn xử lý rác theo 6 lớp.
-///
-/// Keys: organic, plastic, paper, metal_glass, inorganic_other, hazardous
-/// (khớp guideline chụp ảnh & gán nhãn dữ liệu).
 class WasteInfo {
   final String key;
   final String title;
@@ -29,39 +25,60 @@ class WasteStep {
   final Color iconBg;
   final String title;
   final String desc;
+  final String? imageAsset;
 
   const WasteStep({
     required this.icon,
     required this.iconBg,
     required this.title,
     required this.desc,
+    this.imageAsset,
   });
 }
 
-/// Tình trạng (condition) để app tinh chỉnh hướng dẫn mà không cần đổi nhãn 6 nhóm.
-///
-/// Lưu ý: Đây KHÔNG phải nhãn mới của model. Model vẫn chỉ trả 6 keys:
-/// organic, plastic, paper, metal_glass, inorganic_other, hazardous.
-/// Condition chỉ dùng để chọn nội dung hướng dẫn phù hợp hơn.
+class WasteGuidePreset {
+  final String id;
+  final String label;
+  final String subtitle;
+  final WasteCondition condition;
+
+  const WasteGuidePreset({
+    required this.id,
+    required this.label,
+    required this.subtitle,
+    required this.condition,
+  });
+}
+
+class PersonalizedWasteGuide {
+  final String title;
+  final String summary;
+  final String recommendedBin;
+  final List<String> warnings;
+  final List<WasteStep> steps;
+
+  const PersonalizedWasteGuide({
+    required this.title,
+    required this.summary,
+    required this.recommendedBin,
+    required this.warnings,
+    required this.steps,
+  });
+}
+
 class WasteCondition {
-  /// "auto" nghĩa là app tự suy luận (hoặc chưa tinh chỉnh).
-  /// Với plastic/paper/... thì các field tương ứng sẽ được dùng.
-  final String form; // auto|soft|hard
-  final String cleanliness; // auto|dirty|clean
-  final String compressible; // auto|yes|no (chỉ meaningful khi plastic + hard)
-
-  final String wetness; // auto|wet|dry (organic)
-  final String kind; // auto|food|yard (organic)
-
-  final String dryness; // auto|wet|dry (paper)
-  final String stain; // auto|oily|clean (paper)
-  final String thickness; // auto|thin|thick (paper)
-
-  final String intactness; // auto|intact|broken (metal_glass)
-  final String materialHint; // auto|metal|glass (metal_glass)
-
-  final String hazardType; // auto|battery|bulb|sharp_medical|chemical|aerosol
-  final String leaking; // auto|normal|leaking
+  final String form;
+  final String cleanliness;
+  final String compressible;
+  final String wetness;
+  final String kind;
+  final String dryness;
+  final String stain;
+  final String thickness;
+  final String intactness;
+  final String materialHint;
+  final String hazardType;
+  final String leaking;
 
   const WasteCondition({
     this.form = 'auto',
@@ -78,21 +95,19 @@ class WasteCondition {
     this.leaking = 'auto',
   });
 
-  bool get isDefaultAuto {
-    // Chỉ cần 1 field khác auto là coi như đã tinh chỉnh.
-    return form == 'auto' &&
-        cleanliness == 'auto' &&
-        compressible == 'auto' &&
-        wetness == 'auto' &&
-        kind == 'auto' &&
-        dryness == 'auto' &&
-        stain == 'auto' &&
-        thickness == 'auto' &&
-        intactness == 'auto' &&
-        materialHint == 'auto' &&
-        hazardType == 'auto' &&
-        leaking == 'auto';
-  }
+  bool get isDefaultAuto =>
+      form == 'auto' &&
+      cleanliness == 'auto' &&
+      compressible == 'auto' &&
+      wetness == 'auto' &&
+      kind == 'auto' &&
+      dryness == 'auto' &&
+      stain == 'auto' &&
+      thickness == 'auto' &&
+      intactness == 'auto' &&
+      materialHint == 'auto' &&
+      hazardType == 'auto' &&
+      leaking == 'auto';
 
   WasteCondition copyWith({
     String? form,
@@ -125,465 +140,543 @@ class WasteCondition {
   }
 }
 
-/// Hướng dẫn nhanh (chung cho cả nhóm) để hiển thị ngay sau khi quét.
-/// 3 bullet ngắn, không gộp sai ngữ cảnh.
+String _canonicalKey(String key) {
+  return switch (key) {
+    'metal' => 'metal_glass',
+    'paper_carton' => 'paper',
+    'rubber_tire' => 'inorganic_other',
+    _ => key,
+  };
+}
+
 final Map<String, List<String>> kQuickGuide = {
-  'hazardous': const [
-    'Không cầm tay trần; tránh làm vỡ hoặc rò rỉ.',
-    'Đựng riêng, dán nhãn “nguy hại”.',
-    'Mang tới điểm thu gom rác nguy hại.',
-  ],
-  'metal': const [
-    'Tráng sạch và để khô trước khi gom.',
-    'Nếu sắc nhọn: bọc kín và dán cảnh báo.',
-    'Gom riêng và chuyển theo kênh thu gom/tái chế địa phương.',
-  ],
   'organic': const [
-    'Tách riêng rác hữu cơ khỏi nhựa/kim loại/giấy.',
-    'Gạt bớt nước và bỏ vào túi/thùng kín.',
-    'Đổ theo tuyến thu gom tại địa phương (hoặc ủ compost nếu có điều kiện).',
-  ],
-  'paper_carton': const [
-    'Giữ giấy khô và sạch để tái chế được.',
-    'Gấp gọn/ép phẳng (đặc biệt carton).',
-    'Gom riêng giấy/carton theo kênh thu gom/tái chế địa phương.',
+    'Tách túi nilon, hộp và vật không phân hủy khỏi thức ăn, rau củ hoặc lá cây.',
+    'Chắt bớt nước, để ráo và buộc kín để giảm mùi, nước rỉ.',
+    'Bỏ vào thùng hữu cơ hoặc ủ compost nếu địa phương hỗ trợ.',
   ],
   'plastic': const [
-    'Đổ hết / giũ sạch phần thừa trước khi gom.',
-    'Tráng nhanh nếu bẩn và để ráo/khô.',
-    'Gom riêng, gọn để dễ thu gom/tái chế (tuỳ địa phương).',
+    'Đổ hết chất lỏng và gạt bỏ thức ăn còn sót trong chai, ly hoặc hộp.',
+    'Tráng sơ, để khô; ép hoặc xếp gọn nếu có thể.',
+    'Nhựa dính hóa chất hoặc không thể làm sạch không bỏ vào dòng tái chế.',
   ],
-  'rubber_tire': const [
-    'Không bỏ vào thùng rác sinh hoạt thông thưỚng.',
-    'Đổ nước đọng trong lốp và xếp gọn chờ thu gom.',
-    'Mang đến garage/tiệm sửa xe hoặc cơ sở tái chế cao su.',
+  'paper': const [
+    'Giữ giấy và carton khô, sạch, tách khỏi rác ướt.',
+    'Loại bỏ nilon, xốp, băng keo lớn và vật kim loại.',
+    'Làm phẳng, xếp hoặc buộc thành bó trước khi tái chế.',
+  ],
+  'metal_glass': const [
+    'Làm rỗng, tráng sơ và để khô lon, hộp, chai hoặc lọ.',
+    'Bọc kín thủy tinh vỡ và ghi cảnh báo để tránh đứt tay.',
+    'Gom riêng kim loại và thủy tinh theo quy định của điểm tái chế.',
+  ],
+  'inorganic_other': const [
+    'Tách xốp, cao su, sành sứ và gạch đá khỏi hữu cơ và rác tái chế.',
+    'Đồ nhỏ cho vào túi rác còn lại; sành sứ vỡ phải bọc giấy/bìa dày.',
+    'Gạch đá, xà bần nhiều phải chuyển riêng như rác xây dựng.',
+  ],
+  'hazardous': const [
+    'Không cầm tay trần, đập vỡ, chọc thủng hoặc trộn với rác thường.',
+    'Đóng gói riêng, giữ nguyên nhãn và ghi cảnh báo nguy hại.',
+    'Mang tới điểm tiếp nhận pin, điện tử, hóa chất hoặc rác y tế phù hợp.',
   ],
 };
 
-List<String> quickGuideForKey(String key) => kQuickGuide[key] ?? kQuickGuide['rubber_tire']!;
+List<String> quickGuideForKey(String key) =>
+    kQuickGuide[_canonicalKey(key)] ?? kQuickGuide['inorganic_other']!;
 
-/// Sinh hướng dẫn chi tiết theo nhóm + tình trạng.
-///
-/// - V1 tập trung tránh “ép dẹt” cho túi nilon/cốc nhựa dày.
-/// - Với các nhóm khác, condition chủ yếu để thay đổi câu chữ và cảnh báo.
-List<WasteStep> buildDetailedSteps(String key, WasteCondition c) {
-  switch (key) {
-    case 'plastic':
-      // Mặc định an toàn: không ép dẹt trừ khi chắc là chai ép được.
-      final isSoft = c.form == 'soft';
-      final isHard = c.form == 'hard';
-      final compressYes = c.compressible == 'yes';
-      final compressNo = c.compressible == 'no';
-      final dirty = c.cleanliness == 'dirty';
-
-      final step1 = WasteStep(
-        icon: Icons.water_drop_outlined,
-        iconBg: const Color(0xFFEAF2FF),
-        title: dirty ? 'Tráng sạch nhanh' : 'Đảm bảo sạch/khô',
-        desc: dirty
-            ? 'Vì đang ở trạng thái bẩn, hãy tráng 3–5 giây để loại bỏ cặn bẩn rồi để ráo.'
-            : 'Nếu đã sạch, chỉ cần để ráo/khô trước khi gom để không làm bẩn rác tái chế khác.',
-      );
-
-      WasteStep step2;
-      if (isSoft) {
-        step2 = const WasteStep(
-          icon: Icons.layers_outlined,
-          iconBg: Color(0xFFFFF2DE),
-          title: 'Gấp/cuộn gọn',
-          desc: 'Nhựa mềm (túi/màng) nên gấp hoặc cuộn gọn, không cần ép dẹt như chai.',
-        );
-      } else if (isHard && compressNo) {
-        step2 = const WasteStep(
-          icon: Icons.inventory_2_outlined,
-          iconBg: Color(0xFFFFF2DE),
-          title: 'Xếp chồng / lồng gọn',
-          desc: 'Đồ nhựa cứng dày (cốc/hộp) thường không ép được: xếp chồng hoặc lồng gọn để tiết kiệm chỗ.',
-        );
-      } else if (isHard && compressYes) {
-        step2 = const WasteStep(
-          icon: Icons.compress,
-          iconBg: Color(0xFFFFF2DE),
-          title: 'Ép gọn nếu có thể',
-          desc: 'Nếu là chai mỏng ép được, ép dẹt giúp tiết kiệm diện tích lưu trữ và vận chuyển.',
-        );
-      } else {
-        // auto/fallback
-        step2 = const WasteStep(
-          icon: Icons.tune,
-          iconBg: Color(0xFFFFF2DE),
-          title: 'Gom gọn phù hợp',
-          desc: 'Nếu là túi/màng: gấp/cuộn. Nếu là chai mỏng: có thể ép dẹt. Nếu là cốc/hộp dày: xếp chồng.',
-        );
-      }
-
-      final step3 = const WasteStep(
-        icon: Icons.recycling,
-        iconBg: Color(0xFFF2EFFA),
-        title: 'Bỏ đúng kênh tái chế',
-        desc: 'Gom vào thùng tái chế hoặc điểm thu gom nhựa (tuỳ địa phương).',
-      );
-
-      return [step1, step2, step3];
-
-    case 'paper_carton':
-      final oily = c.stain == 'oily';
-      final wet = c.dryness == 'wet';
-      final thick = c.thickness == 'thick';
-
-      if (oily) {
-        return const [
-          WasteStep(
-            icon: Icons.no_food_outlined,
-            iconBg: Color(0xFFFFE8E8),
-            title: 'Giấy dính dầu thường không tái chế',
-            desc: 'Nếu dính dầu/đồ ăn nhiều, giấy thường bị loại khỏi tái chế. Hãy xử lý theo rác còn lại hoặc theo hướng dẫn địa phương.',
-          ),
-          WasteStep(
-            icon: Icons.shopping_bag_outlined,
-            iconBg: Color(0xFFF2F6F4),
-            title: 'Đóng gói gọn',
-            desc: 'Gói gọn để tránh bẩn lây sang giấy sạch khác.',
-          ),
-          WasteStep(
-            icon: Icons.delete_outline,
-            iconBg: Color(0xFFFFF2DE),
-            title: 'Xử lý theo rác còn lại',
-            desc: 'Nếu địa phương không có kênh tiếp nhận riêng, hãy bỏ theo rác sinh hoạt còn lại và đóng gói gọn để tránh bẩn.',
-          ),
-        ];
-      }
-
-      return [
-        WasteStep(
-          icon: Icons.dry,
-          iconBg: const Color(0xFFF2EFFA),
-          title: wet ? 'Làm khô nếu có thể' : 'Giữ giấy khô',
-          desc: wet
-              ? 'Giấy ẩm/ướt khó tái chế. Nếu có thể, phơi/để khô trước khi gom.'
-              : 'Giữ giấy khô và sạch để tái chế được.',
+List<WasteGuidePreset> presetsForKey(String key) {
+  return switch (_canonicalKey(key)) {
+    'plastic' => const [
+      WasteGuidePreset(
+        id: 'plastic_bottle',
+        label: 'Chai / ly nhựa',
+        subtitle: 'Bao bì đồ uống và hộp nhựa thông thường',
+        condition: WasteCondition(materialHint: 'bottle_container'),
+      ),
+      WasteGuidePreset(
+        id: 'plastic_bag',
+        label: 'Túi / màng nhựa',
+        subtitle: 'Túi nilon, màng bọc và bao bì mềm',
+        condition: WasteCondition(form: 'soft', materialHint: 'bag_film'),
+      ),
+      WasteGuidePreset(
+        id: 'plastic_dirty',
+        label: 'Nhựa bẩn',
+        subtitle: 'Dính thức ăn, dầu mỡ hoặc khó làm sạch',
+        condition: WasteCondition(cleanliness: 'dirty'),
+      ),
+    ],
+    'paper' => const [
+      WasteGuidePreset(
+        id: 'paper_sheet',
+        label: 'Giấy mỏng',
+        subtitle: 'Giấy báo, giấy văn phòng và giấy gói',
+        condition: WasteCondition(thickness: 'thin'),
+      ),
+      WasteGuidePreset(
+        id: 'paper_carton',
+        label: 'Thùng carton',
+        subtitle: 'Bìa và thùng carton sạch, khô',
+        condition: WasteCondition(thickness: 'thick'),
+      ),
+      WasteGuidePreset(
+        id: 'paper_dirty',
+        label: 'Giấy bẩn / ướt',
+        subtitle: 'Giấy dính thức ăn, dầu mỡ hoặc bị ẩm mốc',
+        condition: WasteCondition(dryness: 'wet', stain: 'oily'),
+      ),
+    ],
+    'metal_glass' => const [
+      WasteGuidePreset(
+        id: 'metal_container',
+        label: 'Lon / hộp kim loại',
+        subtitle: 'Lon đồ uống, hộp thiếc và đồ kim loại nhỏ',
+        condition: WasteCondition(materialHint: 'metal_container'),
+      ),
+      WasteGuidePreset(
+        id: 'glass_intact',
+        label: 'Chai / lọ thủy tinh',
+        subtitle: 'Thủy tinh còn nguyên vẹn',
+        condition: WasteCondition(materialHint: 'glass', intactness: 'intact'),
+      ),
+      WasteGuidePreset(
+        id: 'glass_broken',
+        label: 'Thủy tinh vỡ',
+        subtitle: 'Mảnh vỡ hoặc đồ có cạnh sắc',
+        condition: WasteCondition(materialHint: 'glass', intactness: 'broken'),
+      ),
+    ],
+    'organic' => const [
+      WasteGuidePreset(
+        id: 'organic_food',
+        label: 'Thức ăn thừa',
+        subtitle: 'Cơm, rau, thịt và thực phẩm bỏ đi',
+        condition: WasteCondition(kind: 'food', materialHint: 'food_waste'),
+      ),
+      WasteGuidePreset(
+        id: 'organic_peel',
+        label: 'Vỏ rau củ / trái cây',
+        subtitle: 'Phần thực vật dễ phân hủy',
+        condition: WasteCondition(kind: 'food', materialHint: 'fruit_peel'),
+      ),
+      WasteGuidePreset(
+        id: 'organic_yard',
+        label: 'Lá cây / cỏ',
+        subtitle: 'Rác vườn sạch có thể ủ compost',
+        condition: WasteCondition(kind: 'yard', materialHint: 'yard_waste'),
+      ),
+    ],
+    'inorganic_other' => const [
+      WasteGuidePreset(
+        id: 'inorganic_foam_rubber',
+        label: 'Xốp / cao su nhỏ',
+        subtitle: 'Xốp bẩn, mút và cao su hỏng',
+        condition: WasteCondition(materialHint: 'foam_rubber'),
+      ),
+      WasteGuidePreset(
+        id: 'inorganic_ceramic',
+        label: 'Sành / sứ vỡ',
+        subtitle: 'Bát đĩa, gốm sứ hoặc mảnh vỡ',
+        condition: WasteCondition(materialHint: 'ceramic_shards'),
+      ),
+      WasteGuidePreset(
+        id: 'inorganic_debris',
+        label: 'Gạch đá / xà bần',
+        subtitle: 'Phế thải xây dựng cần thu gom riêng',
+        condition: WasteCondition(materialHint: 'construction_debris'),
+      ),
+    ],
+    'hazardous' => const [
+      WasteGuidePreset(
+        id: 'hazard_battery',
+        label: 'Pin gia dụng / pin sạc',
+        subtitle: 'Pin gia dụng, pin sạc và pin thiết bị điện tử',
+        condition: WasteCondition(
+          hazardType: 'battery',
+          materialHint: 'battery',
         ),
-        WasteStep(
-          icon: thick ? Icons.unfold_more : Icons.content_cut,
-          iconBg: const Color(0xFFFFF2DE),
-          title: thick ? 'Gấp phẳng carton' : 'Loại bỏ tạp chất',
-          desc: thick
-              ? 'Gấp phẳng bìa carton để tiết kiệm chỗ.'
-              : 'Bỏ băng keo/nilon bọc ngoài/ghim kẹp nếu tiện.',
+      ),
+      WasteGuidePreset(
+        id: 'hazard_bulb',
+        label: 'Bóng đèn',
+        subtitle: 'Bóng huỳnh quang, compact và bóng dễ vỡ',
+        condition: WasteCondition(hazardType: 'bulb', materialHint: 'bulb'),
+      ),
+      WasteGuidePreset(
+        id: 'hazard_chemical',
+        label: 'Hóa chất / bình xịt',
+        subtitle: 'Chất tẩy, sơn, thuốc và bình có áp suất',
+        condition: WasteCondition(
+          hazardType: 'chemical',
+          materialHint: 'chemical',
         ),
-        const WasteStep(
-          icon: Icons.recycling,
-          iconBg: Color(0xFFEAF2FF),
-          title: 'Gom riêng để dễ thu gom',
-          desc: 'Xếp gọn giấy/carton và chuyển theo tuyến thu gom/tái chế tại địa phương (nếu có).',
-        ),
-      ];
-
-    case 'metal':
-      final broken = c.intactness == 'broken';
-      return [
-        const WasteStep(
-          icon: Icons.water_drop_outlined,
-          iconBg: Color(0xFFEAF2FF),
-          title: 'Tráng sạch và để khô',
-          desc: 'Tráng nhanh và để khô trước khi gom để tránh mùi/bẩn.',
-        ),
-        WasteStep(
-          icon: Icons.shield_outlined,
-          iconBg: const Color(0xFFF2F6F4),
-          title: broken ? 'Bọc kín đồ vỡ/sắc' : 'An toàn khi thu gom',
-          desc: broken
-              ? 'Nếu vỡ/sắc: bọc giấy dày, cho vào hộp cứng và dán “đồ vỡ”.'
-              : 'Nếu có cạnh sắc (dao kéo hỏng), bọc lại để tránh gây thương tích.',
-        ),
-        const WasteStep(
-          icon: Icons.recycling,
-          iconBg: Color(0xFFF2EFFA),
-          title: 'Gom riêng và chuyển đi',
-          desc: 'Gom riêng kim loại và chuyển theo kênh thu gom/tái chế địa phương (nếu có).',
-        ),
-      ];
-
-    case 'hazardous':
-      final ht = c.hazardType;
-      final leaking = c.leaking == 'leaking';
-      String title;
-      String desc;
-      switch (ht) {
-        case 'battery':
-          title = 'Nguy cơ chập điện: cách ly hai cực';
-          desc = 'Dán băng keo hai đầu cực để giảm nguy cơ chập và tránh chạm vào kim loại khác.';
-          break;
-        case 'bulb':
-          title = 'Nguy cơ dễ vỡ: bọc chống vỡ';
-          desc = 'Bọc giấy/bìa chống vỡ để hạn chế vỡ vụn, tránh va đập.';
-          break;
-        case 'sharp_medical':
-          title = 'Nguy cơ sắc nhọn: bỏ vào chai cứng';
-          desc = 'Bỏ vào chai nhựa cứng có nắp (không xuyên thủng) để tránh đâm kim.';
-          break;
-        case 'chemical':
-          title = 'Nguy cơ hoá chất: giữ nguyên bao bì';
-          desc = 'Giữ nguyên bao bì, không đổ ra môi trường. Đóng kín và xử lý theo kênh nguy hại.';
-          break;
-        case 'aerosol':
-          title = 'Nguy cơ áp suất: không đâm thủng/đốt';
-          desc = 'Không đâm thủng hoặc đốt. Để nơi thoáng, tránh nhiệt và xử lý theo kênh nguy hại.';
-          break;
-        default:
-          title = 'An toàn trước';
-          desc = 'Không cầm tay trần; tránh làm vỡ, rò rỉ hoặc chọc thủng.';
-      }
-
-      return [
-        WasteStep(
-          icon: Icons.warning_amber_rounded,
-          iconBg: const Color(0xFFFFE8E8),
-          title: title,
-          desc: leaking ? '$desc Nếu đang rò rỉ, bọc kín thêm và ưu tiên xử lý sớm.' : desc,
-        ),
-        const WasteStep(
-          icon: Icons.inventory_2_outlined,
-          iconBg: Color(0xFFF2F6F4),
-          title: 'Cách ly & dán nhãn cảnh báo',
-          desc: 'Dán nhãn “nguy hại” (hoặc “sắc nhọn”, “dễ vỡ”… tuỳ trường hợp) để người thu gom dễ nhận biết.',
-        ),
-        const WasteStep(
-          icon: Icons.location_on_outlined,
-          iconBg: Color(0xFFEAF2FF),
-          title: 'Mang tới điểm thu gom',
-          desc: 'Đem tới điểm thu gom rác nguy hại gần nhất.',
-        ),
-      ];
-
-    case 'organic':
-      final wet = c.wetness == 'wet';
-      final yard = c.kind == 'yard';
-      return [
-        const WasteStep(
-          icon: Icons.remove_circle_outline,
-          iconBg: Color(0xFFE9F7EE),
-          title: 'Tách rác khác',
-          desc: 'Loại bỏ túi nilon, hộp nhựa/kim loại lẫn trong rác hữu cơ.',
-        ),
-        WasteStep(
-          icon: Icons.delete_outline,
-          iconBg: const Color(0xFFF2F6F4),
-          title: yard ? 'Giũ đất và buộc gọn' : (wet ? 'Gạt nước và đựng kín' : 'Đựng kín'),
-          desc: yard
-              ? 'Lá/cây nên giũ đất cát và buộc gọn trước khi bỏ.'
-              : (wet
-                  ? 'Gạt bớt nước để giảm mùi, sau đó cho vào túi/thùng kín.'
-                  : 'Cho vào túi/thùng kín để tránh mùi và nước rỉ.'),
-        ),
-        const WasteStep(
-          icon: Icons.compost,
-          iconBg: Color(0xFFEAF2FF),
-          title: 'Ủ compost (nếu có)',
-          desc: 'Có thể ủ compost tại nhà; nếu không, bỏ đúng thùng rác hữu cơ.',
-        ),
-      ];
-
-    case 'rubber_tire':
-      return const [
-        WasteStep(
-          icon: Icons.tire_repair_outlined,
-          iconBg: Color(0xFFF2F6F4),
-          title: 'Tách riêng, không bỏ chung rác sinh hoạt',
-          desc: 'Cao su / lốp xe không phân huỷ sinh học — cần xử lý riêng.',
-        ),
-        WasteStep(
-          icon: Icons.water_drop_outlined,
-          iconBg: Color(0xFFEAF2FF),
-          title: 'Đổ nước đọng, làm sạch sơ bộ',
-          desc: 'Đổ bỏ nước đọng trong lốp (tránh muỗi). Gỡ bụi bùn bám nếu có thể.',
-        ),
-        WasteStep(
-          icon: Icons.location_on_outlined,
-          iconBg: Color(0xFFF2EFFA),
-          title: 'Mang đến điểm thu gom chuyên dụng',
-          desc: 'Garage/tiệm sửa xe, cơ sở tái chế cao su, hoặc điểm thu gom rác cồng kềnh địa phương.',
-        ),
-      ];
-
-    default:
-      return kWasteKB[key]?.steps ?? kWasteKB['rubber_tire']!.steps;
-  }
+      ),
+      WasteGuidePreset(
+        id: 'hazard_sharp',
+        label: 'Vật sắc nhọn',
+        subtitle: 'Kim tiêm, lưỡi dao và vật có nguy cơ gây thương tích',
+        condition: WasteCondition(hazardType: 'sharp_medical'),
+      ),
+    ],
+    _ => const [],
+  };
 }
 
-const _green = Color(0xFF2D1676);
+PersonalizedWasteGuide personalizedGuideFor(
+  String key,
+  WasteCondition condition, {
+  String? presetLabel,
+}) {
+  final canonical = _canonicalKey(key);
+  final info = wasteInfoForKey(canonical);
+  final isDebris = condition.materialHint == 'construction_debris';
+  final isBroken =
+      condition.intactness == 'broken' ||
+      condition.materialHint == 'ceramic_shards';
+  final isDirty =
+      condition.cleanliness == 'dirty' ||
+      condition.dryness == 'wet' ||
+      condition.stain == 'oily';
+
+  return PersonalizedWasteGuide(
+    title: presetLabel ?? 'Hướng dẫn: ${info.title}',
+    summary: isDebris
+        ? 'Xà bần là rác xây dựng và cần được vận chuyển theo tuyến riêng.'
+        : isDirty && (canonical == 'plastic' || canonical == 'paper')
+        ? 'Vật liệu bẩn hoặc ướt có thể không còn phù hợp để tái chế.'
+        : info.subtitle,
+    recommendedBin: switch (canonical) {
+      'organic' => 'Thùng rác hữu cơ / khu ủ compost',
+      'plastic' => isDirty ? 'Rác còn lại' : 'Thùng tái chế nhựa',
+      'paper' => isDirty ? 'Rác còn lại' : 'Thùng giấy tái chế',
+      'metal_glass' => 'Điểm thu gom kim loại / thủy tinh',
+      'inorganic_other' =>
+        isDebris ? 'Điểm tiếp nhận rác xây dựng' : 'Thùng rác còn lại',
+      'hazardous' => 'Điểm tiếp nhận rác nguy hại',
+      _ => 'Thùng phù hợp theo hướng dẫn địa phương',
+    },
+    warnings: [
+      if (isBroken) 'Bọc kín cạnh sắc và ghi cảnh báo trước khi bàn giao.',
+      if (condition.leaking == 'leaking')
+        'Đặt vật rò rỉ trong khay hoặc hộp chống tràn, không chạm tay trần.',
+      if (isDebris)
+        'Không bỏ gạch đá hoặc xà bần khối lượng lớn vào thùng rác sinh hoạt.',
+    ],
+    steps: buildDetailedSteps(canonical, condition),
+  );
+}
+
+List<WasteStep> buildDetailedSteps(String key, WasteCondition condition) {
+  final canonical = _canonicalKey(key);
+  if (canonical == 'inorganic_other') {
+    if (condition.materialHint == 'construction_debris') {
+      return const [
+        WasteStep(
+          icon: Icons.construction_outlined,
+          iconBg: Color(0xFFFFF2DE),
+          title: 'Tách khỏi rác sinh hoạt',
+          desc: 'Gom gạch, đá, vữa và bê tông vào khu vực riêng.',
+          imageAsset: 'assets/images/other_step1.png',
+        ),
+        WasteStep(
+          icon: Icons.inventory_2_outlined,
+          iconBg: Color(0xFFF2F6F4),
+          title: 'Đóng bao an toàn',
+          desc:
+              'Dùng bao chắc chắn, không chất quá nặng hoặc để cạnh sắc xuyên ra ngoài.',
+          imageAsset: 'assets/images/other_step3.png',
+        ),
+        WasteStep(
+          icon: Icons.local_shipping_outlined,
+          iconBg: Color(0xFFEAF2FF),
+          title: 'Chuyển đúng nơi',
+          desc:
+              'Bàn giao cho điểm tiếp nhận rác xây dựng hoặc dịch vụ vận chuyển xà bần.',
+          imageAsset: 'assets/images/other_step4.png',
+        ),
+      ];
+    }
+    if (condition.materialHint == 'ceramic_shards') {
+      return const [
+        WasteStep(
+          icon: Icons.pan_tool_alt_outlined,
+          iconBg: Color(0xFFFFE8E8),
+          title: 'Gom bằng dụng cụ bảo vệ',
+          desc: 'Dùng găng tay hoặc dụng cụ, không cầm trực tiếp cạnh vỡ.',
+          imageAsset: 'assets/images/other_step1.png',
+        ),
+        WasteStep(
+          icon: Icons.inventory_2_outlined,
+          iconBg: Color(0xFFFFF2DE),
+          title: 'Bọc trong hộp cứng',
+          desc: 'Bọc giấy/bìa dày, cho vào hộp cứng và dán kín.',
+          imageAsset: 'assets/images/other_step3.png',
+        ),
+        WasteStep(
+          icon: Icons.label_outline,
+          iconBg: Color(0xFFEAF2FF),
+          title: 'Ghi cảnh báo',
+          desc: 'Ghi “đồ vỡ/cạnh sắc” rồi đưa vào nhóm rác còn lại.',
+          imageAsset: 'assets/images/other_step4.png',
+        ),
+      ];
+    }
+  }
+  if (canonical == 'metal_glass' && condition.intactness == 'broken') {
+    return const [
+      WasteStep(
+        icon: Icons.pan_tool_alt_outlined,
+        iconBg: Color(0xFFFFE8E8),
+        title: 'Thu gom an toàn',
+        desc: 'Dùng găng tay hoặc dụng cụ để gom mảnh vỡ.',
+        imageAsset: 'assets/images/metal_glass_step3.png',
+      ),
+      WasteStep(
+        icon: Icons.inventory_2_outlined,
+        iconBg: Color(0xFFFFF2DE),
+        title: 'Bọc và cố định',
+        desc: 'Bọc nhiều lớp giấy/bìa, đặt trong hộp cứng và dán kín.',
+        imageAsset: 'assets/images/metal_glass_step5.png',
+      ),
+      WasteStep(
+        icon: Icons.label_outline,
+        iconBg: Color(0xFFEAF2FF),
+        title: 'Ghi cảnh báo',
+        desc: 'Đánh dấu “thủy tinh vỡ” trước khi đưa tới điểm thu gom phù hợp.',
+        imageAsset: 'assets/images/metal_glass_step6.png',
+      ),
+    ];
+  }
+  return wasteInfoForKey(canonical).steps;
+}
+
+const _purple = Color(0xFF2D1676);
 
 final Map<String, WasteInfo> kWasteKB = {
   'organic': WasteInfo(
     key: 'organic',
     title: 'Rác hữu cơ',
-    subtitle: 'Thức ăn thừa, vỏ trái cây, rau củ hỏng…',
+    subtitle: 'Thức ăn thừa, vỏ rau củ, trái cây và lá cây…',
     recyclable: false,
-    chips: const ['Dễ phân huỷ', 'Thường ẩm'],
-    accent: const Color(0xFF2D1676),
+    chips: const ['Dễ phân hủy', 'Có thể ủ'],
+    accent: const Color(0xFF2E7D32),
     steps: const [
       WasteStep(
-        icon: Icons.remove_circle_outline,
+        icon: Icons.layers_outlined,
         iconBg: Color(0xFFE9F7EE),
-        title: 'Tách rác khác',
-        desc: 'Loại bỏ túi nilon, hộp nhựa/kim loại lẫn trong rác hữu cơ.',
+        title: 'Tách bao bì',
+        desc: 'Bỏ túi nilon, hộp, dây buộc và vật không phân hủy.',
+        imageAsset: 'assets/images/organic_step1.png',
       ),
       WasteStep(
-        icon: Icons.delete_outline,
-        iconBg: Color(0xFFF2F6F4),
-        title: 'Đựng kín',
-        desc: 'Cho vào túi/thiết bị đựng kín để tránh mùi và nước rỉ.',
-      ),
-      WasteStep(
-        icon: Icons.compost,
+        icon: Icons.water_drop_outlined,
         iconBg: Color(0xFFEAF2FF),
-        title: 'Ủ compost (nếu có)',
-        desc: 'Có thể ủ compost tại nhà; nếu không, bỏ đúng thùng rác hữu cơ.',
+        title: 'Giảm nước và mùi',
+        desc: 'Chắt bớt nước, để ráo và buộc kín.',
+        imageAsset: 'assets/images/organic_step2.png',
+      ),
+      WasteStep(
+        icon: Icons.compost_outlined,
+        iconBg: Color(0xFFF2EFFA),
+        title: 'Thu gom hoặc ủ',
+        desc: 'Bỏ đúng thùng hữu cơ hoặc ủ compost nếu phù hợp.',
+        imageAsset: 'assets/images/organic_step4.png',
       ),
     ],
   ),
   'plastic': WasteInfo(
     key: 'plastic',
     title: 'Rác nhựa',
-    subtitle: 'Chai nhựa, túi nilon, hộp nhựa, ống hút…',
+    subtitle: 'Chai, ly, hộp, túi và bao bì nhựa…',
     recyclable: true,
-    chips: const ['Rác khô', 'Tái chế'],
-    accent: _green,
+    chips: const ['Làm sạch', 'Tái chế'],
+    accent: _purple,
     steps: const [
       WasteStep(
         icon: Icons.water_drop_outlined,
         iconBg: Color(0xFFEAF2FF),
-        title: 'Làm sạch',
-        desc: 'Rửa sạch cặn bẩn và để khô trước khi bỏ vào thùng tái chế.',
+        title: 'Làm rỗng',
+        desc: 'Đổ hết chất lỏng và thức ăn còn lại.',
+        imageAsset: 'assets/images/plastic_step1.png',
+      ),
+      WasteStep(
+        icon: Icons.cleaning_services_outlined,
+        iconBg: Color(0xFFF2F6F4),
+        title: 'Tráng sơ và để khô',
+        desc: 'Làm sạch vừa đủ để không gây mùi hoặc làm bẩn vật liệu khác.',
+        imageAsset: 'assets/images/plastic_step2.png',
       ),
       WasteStep(
         icon: Icons.compress,
         iconBg: Color(0xFFFFF2DE),
         title: 'Gom gọn',
-        desc: 'Gom gọn (ép được thì ép, không ép được thì xếp/lồng gọn) để tiết kiệm diện tích khi thu gom.',
+        desc: 'Ép chai hoặc gấp túi, màng nhựa để giảm thể tích.',
+        imageAsset: 'assets/images/plastic_step3.png',
       ),
       WasteStep(
         icon: Icons.recycling,
         iconBg: Color(0xFFF2EFFA),
-        title: 'Chuyển theo kênh thu gom',
-        desc: 'Gom riêng và chuyển theo kênh thu gom/tái chế tại địa phương (nếu có).',
+        title: 'Bỏ đúng nơi',
+        desc: 'Đưa nhựa sạch, khô tới thùng hoặc điểm tái chế.',
+        imageAsset: 'assets/images/plastic_step4.png',
       ),
     ],
   ),
-  'paper_carton': WasteInfo(
-    key: 'paper_carton',
-    title: 'Giấy / Carton',
-    subtitle: 'Giấy báo, bìa carton, hộp giấy…',
+  'paper': WasteInfo(
+    key: 'paper',
+    title: 'Rác giấy',
+    subtitle: 'Giấy báo, giấy văn phòng, hộp giấy và carton…',
     recyclable: true,
     chips: const ['Giữ khô', 'Tái chế'],
-    accent: const Color(0xFFEF6C00),
+    accent: const Color(0xFFB7791F),
     steps: const [
       WasteStep(
-        icon: Icons.dry,
+        icon: Icons.dry_outlined,
         iconBg: Color(0xFFF2EFFA),
         title: 'Giữ khô',
-        desc: 'Không trộn giấy với đồ ướt/dính dầu để tránh không tái chế được.',
+        desc: 'Tách giấy khỏi rác ướt và chai lọ còn nước.',
+        imageAsset: 'assets/images/paper_step1.png',
       ),
       WasteStep(
-        icon: Icons.content_cut,
+        icon: Icons.fact_check_outlined,
+        iconBg: Color(0xFFF2F6F4),
+        title: 'Lọc giấy tái chế',
+        desc: 'Giữ giấy sạch; loại giấy mốc, ướt nát hoặc dính nhiều thức ăn.',
+        imageAsset: 'assets/images/paper_step2.png',
+      ),
+      WasteStep(
+        icon: Icons.unfold_more_rounded,
         iconBg: Color(0xFFFFF2DE),
-        title: 'Loại bỏ tạp chất',
-        desc: 'Bỏ băng keo, nilon bọc ngoài, ghim kẹp nếu có.',
+        title: 'Làm phẳng',
+        desc: 'Gấp carton và gom giấy vụn vào bao sạch.',
+        imageAsset: 'assets/images/paper_step3.png',
       ),
       WasteStep(
         icon: Icons.recycling,
         iconBg: Color(0xFFEAF2FF),
-        title: 'Gom riêng để dễ thu gom',
-        desc: 'Xếp gọn giấy/carton và chuyển theo tuyến thu gom/tái chế địa phương (nếu có).',
+        title: 'Gom để tái chế',
+        desc: 'Giữ khô đến khi bàn giao cho điểm thu gom giấy.',
+        imageAsset: 'assets/images/paper_step4.png',
       ),
     ],
   ),
-  'metal': WasteInfo(
-    key: 'metal',
-    title: 'Kim loại',
-    subtitle: 'Lon nước, hộp thiếc, dao kéo hỏng, linh kiện kim loại…',
+  'metal_glass': WasteInfo(
+    key: 'metal_glass',
+    title: 'Kim loại / Thủy tinh',
+    subtitle: 'Lon, hộp kim loại, chai và lọ thủy tinh…',
     recyclable: true,
-    chips: const ['Cứng', 'Tái chế'],
-    accent: const Color(0xFF3F51B5),
+    chips: const ['Sạch khô', 'Cẩn thận đồ vỡ'],
+    accent: const Color(0xFF64748B),
     steps: const [
       WasteStep(
         icon: Icons.water_drop_outlined,
         iconBg: Color(0xFFEAF2FF),
-        title: 'Rửa sạch',
-        desc: 'Rửa sạch và để khô trước khi thu gom/tái chế.',
+        title: 'Làm rỗng và tráng sơ',
+        desc: 'Đổ hết chất lỏng, loại bỏ cặn bẩn.',
+        imageAsset: 'assets/images/metal_glass_step1.png',
+      ),
+      WasteStep(
+        icon: Icons.dry_outlined,
+        iconBg: Color(0xFFF2F6F4),
+        title: 'Để khô',
+        desc: 'Để ráo trước khi gom để tránh mùi và rò rỉ.',
+        imageAsset: 'assets/images/metal_glass_step2.png',
       ),
       WasteStep(
         icon: Icons.shield_outlined,
-        iconBg: Color(0xFFF2F6F4),
-        title: 'Bọc an toàn (nếu vỡ)',
-        desc: 'Nếu thuỷ tinh vỡ/sắc, bọc giấy dày và dán nhãn “cẩn thận”.',
+        iconBg: Color(0xFFFFF2DE),
+        title: 'Bảo đảm an toàn',
+        desc: 'Giữ chai lọ nguyên riêng; bọc kín vật vỡ hoặc sắc nhọn.',
+        imageAsset: 'assets/images/metal_glass_step3.png',
       ),
       WasteStep(
         icon: Icons.recycling,
         iconBg: Color(0xFFF2EFFA),
-        title: 'Gom riêng và chuyển đi',
-        desc: 'Gom riêng kim loại/thủy tinh và chuyển theo kênh thu gom/tái chế địa phương (nếu có).',
+        title: 'Gom riêng để tái chế',
+        desc: 'Đưa tới điểm thu gom kim loại hoặc thủy tinh phù hợp.',
+        imageAsset: 'assets/images/metal_glass_step6.png',
       ),
     ],
   ),
-  'rubber_tire': WasteInfo(
-    key: 'rubber_tire',
-    title: 'Cao su / Lốp xe',
-    subtitle: 'Lốp xe máy/ô tô, giày dép cao su, đệm cao su…',
-    recyclable: true,
-    chips: const ['Tái chế đặc biệt', 'Kênh chuyên dụng'],
-    accent: const Color(0xFF37474F),
+  'inorganic_other': WasteInfo(
+    key: 'inorganic_other',
+    title: 'Rác vô cơ khác',
+    subtitle: 'Xốp, cao su, sành sứ vỡ, gạch đá và xà bần…',
+    recyclable: false,
+    chips: const ['Rác còn lại', 'Xử lý an toàn'],
+    accent: const Color(0xFF6B7280),
     steps: const [
       WasteStep(
-        icon: Icons.tire_repair_outlined,
+        icon: Icons.layers_outlined,
         iconBg: Color(0xFFF2F6F4),
-        title: 'Tách riêng',
-        desc: 'Không bỏ vào thùng rác sinh hoạt. Cao su cần xử lý riêng.',
+        title: 'Tách khỏi rác tái chế',
+        desc: 'Không trộn với giấy, nhựa, kim loại hoặc thủy tinh sạch.',
+        imageAsset: 'assets/images/other_step1.png',
       ),
       WasteStep(
-        icon: Icons.water_drop_outlined,
+        icon: Icons.inventory_2_outlined,
+        iconBg: Color(0xFFFFF2DE),
+        title: 'Đóng gói an toàn',
+        desc: 'Đồ nhỏ buộc kín; vật vỡ phải bọc giấy/bìa dày.',
+        imageAsset: 'assets/images/other_step3.png',
+      ),
+      WasteStep(
+        icon: Icons.local_shipping_outlined,
         iconBg: Color(0xFFEAF2FF),
-        title: 'Đổ nước đọng, làm sạch sơ bộ',
-        desc: 'Đổ bỏ nước đọng trong lốp và gỡ bụi bùn bám.',
-      ),
-      WasteStep(
-        icon: Icons.location_on_outlined,
-        iconBg: Color(0xFFF2EFFA),
-        title: 'Mang đến điểm thu gom chuyên dụng',
-        desc: 'Garage/tiệm sửa xe, cơ sở tái chế cao su, hoặc điểm thu gom rác cồng kềnh.',
+        title: 'Đưa đúng nơi',
+        desc: 'Rác nhỏ theo tuyến rác còn lại; xà bần phải chuyển riêng.',
+        imageAsset: 'assets/images/other_step4.png',
       ),
     ],
   ),
   'hazardous': WasteInfo(
     key: 'hazardous',
     title: 'Rác nguy hại',
-    subtitle: 'Pin, bóng đèn, kim tiêm, hoá chất, bình xịt…',
+    subtitle: 'Pin, bóng đèn, hóa chất, bình xịt và vật sắc nhọn…',
     recyclable: false,
-    chips: const ['Độc hại', 'Xử lý riêng'],
+    chips: const ['Nguy hiểm', 'Thu gom riêng'],
     accent: const Color(0xFFD32F2F),
     steps: const [
       WasteStep(
         icon: Icons.warning_amber_rounded,
         iconBg: Color(0xFFFFE8E8),
-        title: 'An toàn trước',
-        desc: 'Không cầm tay trần; tránh làm vỡ, rò rỉ hoặc chọc thủng.',
+        title: 'Tách riêng',
+        desc: 'Không bỏ chung với rác sinh hoạt hoặc rác tái chế.',
+        imageAsset: 'assets/images/hazardous_step1.png',
+      ),
+      WasteStep(
+        icon: Icons.block,
+        iconBg: Color(0xFFFFF2DE),
+        title: 'Giữ nguyên trạng',
+        desc: 'Không đập vỡ, chọc thủng, đốt hoặc tự tháo mở.',
+        imageAsset: 'assets/images/hazardous_step2.png',
       ),
       WasteStep(
         icon: Icons.inventory_2_outlined,
         iconBg: Color(0xFFF2F6F4),
-        title: 'Đựng riêng',
-        desc: 'Cho vào hộp/túi riêng, dán nhãn “nguy hại”.',
+        title: 'Đóng gói phù hợp',
+        desc: 'Dùng hộp cứng hoặc bao bì kín, giữ nhãn gốc nếu có.',
+        imageAsset: 'assets/images/hazardous_step3.png',
+      ),
+      WasteStep(
+        icon: Icons.label_outline,
+        iconBg: Color(0xFFEAF2FF),
+        title: 'Ghi cảnh báo',
+        desc: 'Đánh dấu rõ loại rác và nguy cơ rò rỉ hoặc sắc nhọn.',
+        imageAsset: 'assets/images/hazardous_step4.png',
       ),
       WasteStep(
         icon: Icons.location_on_outlined,
-        iconBg: Color(0xFFEAF2FF),
-        title: 'Mang đến điểm thu gom',
-        desc: 'Đem tới điểm thu gom rác nguy hại (pin, bóng đèn…) gần nhất.',
+        iconBg: Color(0xFFF2EFFA),
+        title: 'Mang tới điểm tiếp nhận',
+        desc:
+            'Bàn giao cho điểm thu pin, điện tử, hóa chất hoặc rác y tế phù hợp.',
+        imageAsset: 'assets/images/hazardous_step6.png',
       ),
     ],
   ),
 };
 
-WasteInfo wasteInfoForKey(String key) {
-  return kWasteKB[key] ?? kWasteKB['rubber_tire']!;
-}
+WasteInfo wasteInfoForKey(String key) =>
+    kWasteKB[_canonicalKey(key)] ?? kWasteKB['inorganic_other']!;

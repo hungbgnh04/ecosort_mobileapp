@@ -105,7 +105,11 @@ class _CropWasteImageScreenState extends State<CropWasteImageScreen> {
                 const SizedBox(height: 12),
                 const Text(
                   'Chọn tỉ lệ',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Colors.white),
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                    color: Colors.white,
+                  ),
                 ),
                 const SizedBox(height: 10),
                 _ratioTile(_RatioOption.free),
@@ -157,8 +161,17 @@ class _CropWasteImageScreenState extends State<CropWasteImageScreen> {
       onTap: () => Navigator.pop(context, opt),
       dense: true,
       contentPadding: const EdgeInsets.symmetric(horizontal: 6),
-      title: Text(title, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
-      subtitle: Text(subtitle, style: const TextStyle(color: Colors.white70, fontSize: 12)),
+      title: Text(
+        title,
+        style: const TextStyle(
+          color: Colors.white,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+      subtitle: Text(
+        subtitle,
+        style: const TextStyle(color: Colors.white70, fontSize: 12),
+      ),
       trailing: const Icon(Icons.chevron_right, color: Colors.white54),
     );
   }
@@ -196,7 +209,11 @@ class _CropWasteImageScreenState extends State<CropWasteImageScreen> {
                   child: Center(
                     child: Text(
                       'Cắt ảnh rác thải',
-                      style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w700),
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                   ),
                 ),
@@ -253,7 +270,9 @@ class _CropWasteImageScreenState extends State<CropWasteImageScreen> {
                           Positioned.fill(
                             child: IgnorePointer(
                               child: CustomPaint(
-                                painter: _ThirdsGridPainter(color: Colors.white.withOpacity(0.25)),
+                                painter: _ThirdsGridPainter(
+                                  color: Colors.white.withOpacity(0.25),
+                                ),
                               ),
                             ),
                           ),
@@ -305,9 +324,16 @@ class _CropWasteImageScreenState extends State<CropWasteImageScreen> {
           Container(
             decoration: BoxDecoration(
               color: _neutralDark.withOpacity(0.85),
-              border: Border(top: BorderSide(color: Colors.white.withOpacity(0.06))),
+              border: Border(
+                top: BorderSide(color: Colors.white.withOpacity(0.06)),
+              ),
             ),
-            padding: EdgeInsets.fromLTRB(16, 14, 16, 16 + math.max(0, MediaQuery.paddingOf(context).bottom)),
+            padding: EdgeInsets.fromLTRB(
+              16,
+              14,
+              16,
+              16 + math.max(0, MediaQuery.paddingOf(context).bottom),
+            ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -315,10 +341,15 @@ class _CropWasteImageScreenState extends State<CropWasteImageScreen> {
                   children: [
                     Expanded(
                       child: TextButton(
-                        onPressed: _cropping ? null : () => Navigator.pop(context),
+                        onPressed: _cropping
+                            ? null
+                            : () => Navigator.pop(context),
                         child: const Text(
                           'Hủy',
-                          style: TextStyle(color: Colors.white60, fontWeight: FontWeight.w700),
+                          style: TextStyle(
+                            color: Colors.white60,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
                       ),
                     ),
@@ -331,11 +362,16 @@ class _CropWasteImageScreenState extends State<CropWasteImageScreen> {
                           foregroundColor: Colors.white,
                           elevation: 0,
                           padding: const EdgeInsets.symmetric(vertical: 14),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
                         ),
                         onPressed: _cropping ? null : _confirmCrop,
                         icon: const Icon(Icons.check_circle, size: 20),
-                        label: const Text('Xác nhận', style: TextStyle(fontWeight: FontWeight.w900)),
+                        label: const Text(
+                          'Xác nhận',
+                          style: TextStyle(fontWeight: FontWeight.w900),
+                        ),
                       ),
                     ),
                   ],
@@ -365,7 +401,11 @@ class _ToolButton extends StatelessWidget {
   final String label;
   final VoidCallback onTap;
 
-  const _ToolButton({required this.icon, required this.label, required this.onTap});
+  const _ToolButton({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -385,7 +425,14 @@ class _ToolButton extends StatelessWidget {
             child: Icon(icon, color: Colors.white70),
           ),
           const SizedBox(height: 6),
-          Text(label, style: const TextStyle(color: Colors.white60, fontSize: 12, fontWeight: FontWeight.w700)),
+          Text(
+            label,
+            style: const TextStyle(
+              color: Colors.white60,
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
         ],
       ),
     );

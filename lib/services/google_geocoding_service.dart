@@ -20,7 +20,10 @@ class GoogleGeocodingService {
     return 'geo_$short';
   }
 
-  Future<LatLngLite?> geocodeAddress({required String apiKey, required String address}) async {
+  Future<LatLngLite?> geocodeAddress({
+    required String apiKey,
+    required String address,
+  }) async {
     final prefs = await SharedPreferences.getInstance();
     final ck = _cacheKeyForAddress(address);
     final cached = prefs.getString(ck);
@@ -38,18 +41,23 @@ class GoogleGeocodingService {
       'key': apiKey,
     });
 
-    final client = HttpClient();
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
     try {
-      final req = await client.getUrl(uri);
-      final res = await req.close();
+      final req = await client.getUrl(uri).timeout(const Duration(seconds: 8));
+      final res = await req.close().timeout(const Duration(seconds: 8));
       if (res.statusCode != 200) return null;
-      final body = await res.transform(utf8.decoder).join();
+      final body = await res
+          .transform(utf8.decoder)
+          .join()
+          .timeout(const Duration(seconds: 8));
       final jsonMap = json.decode(body) as Map<String, dynamic>;
       final status = jsonMap['status']?.toString() ?? '';
       if (status != 'OK') return null;
       final results = (jsonMap['results'] as List<dynamic>);
       if (results.isEmpty) return null;
-      final loc = (results.first as Map<String, dynamic>)['geometry']?['location'] as Map<String, dynamic>?;
+      final loc =
+          (results.first as Map<String, dynamic>)['geometry']?['location']
+              as Map<String, dynamic>?;
       if (loc == null) return null;
       final lat = (loc['lat'] as num).toDouble();
       final lng = (loc['lng'] as num).toDouble();
